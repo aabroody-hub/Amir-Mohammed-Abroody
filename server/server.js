@@ -88,6 +88,37 @@ app.get('/api/messages',auth,asyncRoute(async(req,res)=>{const q=await pool.quer
 app.post('/api/messages',auth,asyncRoute(async(req,res)=>{const body=String(req.body.body||'').trim(),channel=req.body.channel==='diplomacy'?'diplomacy':'global';if(!body||body.length>1000)return res.status(400).json({error:'متن پیام باید بین ۱ تا ۱۰۰۰ نویسه باشد.'});const c=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);const q=await pool.query('INSERT INTO game_messages(player_id,country_id,channel,body) VALUES($1,$2,$3,$4) RETURNING id,channel,body,created_at',[req.user.id,c.rows[0]?.id||null,channel,body]);res.status(201).json({message:q.rows[0]})}));
 app.get('/api/admin/overview',auth,admin,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT (SELECT count(*)::int FROM players) players,(SELECT count(*)::int FROM countries WHERE owner_id IS NOT NULL) claimed,(SELECT status FROM world_state WHERE id=1) world_status");res.json(q.rows[0])}));
 app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=req.body.status;if(!['waiting','running','paused'].includes(status))return res.status(400).json({error:'وضعیت جهان نامعتبر است.'});if(status==='running'){const n=await pool.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');if(n.rows[0].n<10)return res.status(409).json({error:'برای آغاز جهان حداقل ۱۰ کشور باید انتخاب شده باشد.'})}const q=await pool.query('UPDATE world_state SET status=$1,updated_at=now() WHERE id=1 RETURNING *',[status]);res.json({world:q.rows[0]})}));
+
+app.get('/api/trade/offers',auth,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT o.id,o.resource_type,o.quantity,o.unit_price,o.status,o.created_at,c.name_fa AS seller_country FROM trade_offers o JOIN countries c ON c.id=o.seller_country_id WHERE o.status='open' ORDER BY o.created_at DESC LIMIT 100");res.json({offers:q.rows})}));
+app.post('/api/trade/offers',auth,asyncRoute(async(req,res)=>{
+ const resource=String(req.body.resource_type||''),quantity=Number(req.body.quantity),price=Number(req.body.unit_price);
+ if(!['food','energy','fuel','raw_materials'].includes(resource)||!Number.isSafeInteger(quantity)||quantity<1||!Number.isSafeInteger(price)||price<1||price>100000000)return res.status(400).json({error:'مشخصات پیشنهاد معامله معتبر نیست.'});
+ const client=await pool.connect();try{await client.query('BEGIN');const own=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!own.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'})}
+ const id=own.rows[0].id;const stock=await client.query('SELECT '+resource+' AS amount FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]);if(!stock.rowCount||Number(stock.rows[0].amount)<quantity){await client.query('ROLLBACK');return res.status(400).json({error:'موجودی این منبع کافی نیست.'})}
+ await client.query('UPDATE country_economy SET '+resource+'='+resource+'-$2,updated_at=now() WHERE country_id=$1',[id,quantity]);
+ const offer=await client.query('INSERT INTO trade_offers(seller_country_id,resource_type,quantity,unit_price) VALUES($1,$2,$3,$4) RETURNING *',[id,resource,quantity,price]);await client.query('COMMIT');res.status(201).json({offer:offer.rows[0]});
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}));
+app.post('/api/trade/offers/:id/buy',auth,asyncRoute(async(req,res)=>{
+ const client=await pool.connect();try{await client.query('BEGIN');const offer=await client.query("SELECT * FROM trade_offers WHERE id=$1 AND status='open' FOR UPDATE",[req.params.id]);if(!offer.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'این پیشنهاد دیگر در دسترس نیست.'})}
+ const o=offer.rows[0],buyer=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!buyer.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'})}
+ const buyerId=buyer.rows[0].id;if(buyerId===o.seller_country_id){await client.query('ROLLBACK');return res.status(400).json({error:'نمی‌توانی پیشنهاد کشور خودت را بخری.'})}
+ const total=Number(o.quantity)*Number(o.unit_price);if(!Number.isSafeInteger(total)){await client.query('ROLLBACK');return res.status(400).json({error:'ارزش معامله بیش از حد مجاز است.'})}
+ const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[buyerId]);if(!funds.rowCount||Number(funds.rows[0].treasury)<total){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه برای این معامله کافی نیست.'})}
+ const resource=o.resource_type;
+ await client.query('UPDATE country_economy SET treasury=treasury-$2,'+resource+'='+resource+'+$3,updated_at=now() WHERE country_id=$1',[buyerId,total,o.quantity]);
+ await client.query('UPDATE country_economy SET treasury=treasury+$2,updated_at=now() WHERE country_id=$1',[o.seller_country_id,total]);
+ await client.query("UPDATE trade_offers SET status='completed',buyer_country_id=$2,completed_at=now() WHERE id=$1",[o.id,buyerId]);
+ await client.query('INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES(\'trade_completed\',$1,$2,jsonb_build_object(\'offer_id\',$3,\'resource\',$4,\'total\',$5))',[buyerId,req.user.id,o.id,resource,total]);
+ await client.query('COMMIT');res.json({ok:true,total});
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}));
+app.post('/api/trade/offers/:id/cancel',auth,asyncRoute(async(req,res)=>{
+ const client=await pool.connect();try{await client.query('BEGIN');const q=await client.query("SELECT o.* FROM trade_offers o JOIN countries c ON c.id=o.seller_country_id WHERE o.id=$1 AND c.owner_id=$2 AND o.status='open' FOR UPDATE",[req.params.id,req.user.id]);if(!q.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'پیشنهاد فعال متعلق به شما پیدا نشد.'})}
+ const o=q.rows[0];await client.query('UPDATE country_economy SET '+o.resource_type+'='+o.resource_type+'+$2,updated_at=now() WHERE country_id=$1',[o.seller_country_id,o.quantity]);await client.query("UPDATE trade_offers SET status='cancelled' WHERE id=$1",[o.id]);await client.query('COMMIT');res.json({ok:true});
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}));
+
 app.use(express.static(path.join(__dirname,'..'),{extensions:['html']}));
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'..','index.html')));
 app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:'خطای داخلی سرور رخ داد.'})});
