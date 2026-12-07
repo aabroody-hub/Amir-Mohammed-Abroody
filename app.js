@@ -1,0 +1,15 @@
+const countries=["ایران","آلمان","فرانسه","بریتانیا","ترکیه","روسیه","چین","ژاپن","هند","پاکستان","عربستان","مصر","برزیل","آرژانتین","کانادا","آمریکا","مکزیک","استرالیا","اندونزی","کره جنوبی","ایتالیا","اسپانیا","لهستان","اوکراین","سوئد","نروژ","آفریقای جنوبی","نیجریه","امارات","عراق"];
+const stateKey="wwgd-demo-state";
+let state=JSON.parse(localStorage.getItem(stateKey)||'{"country":null,"events":[]}');
+const grid=document.querySelector("#countryGrid"),dialog=document.querySelector("#claimDialog");let pending=null;
+function save(){localStorage.setItem(stateKey,JSON.stringify(state))}
+function renderCountries(){grid.innerHTML="";countries.forEach((name,i)=>{const owned=state.country===name;const el=document.createElement("article");el.className="country";el.innerHTML='<div><b></b><small></small></div><button></button>';el.querySelector("b").textContent=name;el.querySelector("small").textContent=owned?"کشور شما":"آزاد در نسخه نمایشی";const btn=el.querySelector("button");btn.textContent=owned?"انتخاب‌شده":"انتخاب";btn.disabled=!!state.country&&!owned;btn.addEventListener("click",()=>{pending=name;document.querySelector("#dialogTitle").textContent="انتخاب "+name;document.querySelector("#dialogText").textContent="در نسخه نمایشی، این کشور به‌صورت محلی برای این مرورگر ثبت می‌شود. ادامه می‌دهید؟";dialog.showModal()});grid.append(el)})}
+function renderEvents(){const box=document.querySelector("#events"),reports=document.querySelector("#reportList");const html=state.events.length?state.events.map(x=>'<p>• '+x+'</p>').join(""):'<p class="muted">هنوز رویدادی ثبت نشده است.</p>';box.innerHTML=html;reports.innerHTML=html}
+document.querySelector("#confirmClaim").addEventListener("click",()=>{if(!pending)return;state.country=pending;state.events.unshift("کشور "+pending+" در مرورگر شما انتخاب شد.");save();renderCountries();renderEvents();document.querySelector("#population").textContent="—";document.querySelector("#economy").textContent="—";document.querySelector("#rank").textContent="—";document.querySelector("#treasury").textContent="۵۰٬۰۰۰";pending=null});
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+function showTab(id){document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===id))}
+document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.goto)));
+document.querySelectorAll("[data-action]").forEach(b=>b.addEventListener("click",()=>{state.events.unshift(b.dataset.action);save();renderEvents();alert(b.dataset.action+" — در نسخه آزمایشی ثبت شد.")}));
+document.querySelector("#profileBtn").addEventListener("click",()=>alert(state.country?"کشور انتخابی شما: "+state.country:"هنوز کشوری انتخاب نکرده‌اید."));
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(()=>{}));
+renderCountries();renderEvents();
