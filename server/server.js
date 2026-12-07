@@ -46,7 +46,8 @@ app.post('/api/auth/login',asyncRoute(async(req,res)=>{
 }));
 app.get('/api/auth/me',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT id,username,role,display_name,avatar_url,created_at FROM players WHERE id=$1',[req.user.id]);if(!q.rowCount)return res.status(401).json({error:'حساب پیدا نشد.'});res.json({player:q.rows[0]})}));
 app.get('/api/world',asyncRoute(async(req,res)=>{
- const [w,c]=await Promise.all([pool.query('SELECT id,status,start_at,updated_at FROM world_state WHERE id=1'),pool.query('SELECT count(*)::int AS total,count(owner_id)::int AS claimed FROM countries')]);
+ let [w,c]=await Promise.all([pool.query('SELECT id,status,start_at,updated_at FROM world_state WHERE id=1'),pool.query('SELECT count(*)::int AS total,count(owner_id)::int AS claimed FROM countries')]);
+ if(w.rows[0]?.status==='waiting'&&w.rows[0].start_at&&new Date(w.rows[0].start_at)<=new Date()&&c.rows[0].claimed>=10){const started=await pool.query("UPDATE world_state SET status='running',updated_at=now() WHERE id=1 AND status='waiting' AND start_at<=now() RETURNING id,status,start_at,updated_at");if(started.rowCount)w={rows:started.rows}}
  res.json({world:w.rows[0]||{status:'waiting'},countries:c.rows[0]});
 }));
 app.get('/api/countries',asyncRoute(async(req,res)=>{
