@@ -133,7 +133,7 @@ async function runEconomicTick(){
   let world=w.rows[0];
   if(world.status==='waiting'&&world.start_at&&new Date(world.start_at)<=new Date()){
    const claimed=await client.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');
-   if(claimed.rows[0].n>=10){
+   if(claimed.rows[0].n>=2){
     const begun=await client.query("UPDATE world_state SET status='running',updated_at=now() WHERE id=1 RETURNING status,start_at,last_tick_at");
     world=begun.rows[0];
    }
