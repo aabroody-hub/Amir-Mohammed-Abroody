@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101a2b"><meta name="description" content="WORLD WAR: GLOBAL DOMINION — بازی راهبردی جهان مشترک">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/styles.css">
+<title>WORLD WAR: GLOBAL DOMINION</title>
+</head>
+<body>
+<header class="topbar"><div class="brand"><span class="brand-mark">WG</span><div><b>WORLD WAR</b><small>GLOBAL DOMINION</small></div></div><div class="top-actions"><span id="connection" class="pill">حالت نمایشی</span><button id="profileBtn" class="ghost">پروفایل</button></div></header>
+<main class="shell">
+<section class="hero"><div><p class="eyebrow">جهان استراتژیک مشترک</p><h1>سرنوشت جهان را<br><em>تغییر بده.</em></h1><p class="muted">کشورت را انتخاب کن، اقتصاد بساز، مذاکره کن و برای قدرت رقابت کن.</p></div><div class="world-orb"><span>GLOBAL</span><b>30</b><small>کشور قابل انتخاب</small></div></section>
+<section class="stats">
+<article><small>خزانه</small><strong id="treasury">۵۰٬۰۰۰</strong><span>اعتبار</span></article>
+<article><small>جمعیت</small><strong id="population">—</strong><span>نفر</span></article>
+<article><small>قدرت اقتصادی</small><strong id="economy">—</strong><span>شاخص</span></article>
+<article><small>رتبه جهانی</small><strong id="rank">—</strong><span>رتبه</span></article>
+</section>
+<nav class="tabs" aria-label="بخش‌های بازی"><button class="tab active" data-tab="overview">نمای کلی</button><button class="tab" data-tab="countries">کشورها</button><button class="tab" data-tab="economy">اقتصاد</button><button class="tab" data-tab="diplomacy">دیپلماسی</button><button class="tab" data-tab="military">نیروها</button><button class="tab" data-tab="reports">گزارش‌ها</button></nav>
+<section id="overview" class="panel active"><div class="section-head"><div><p class="eyebrow">داشبورد فرماندهی</p><h2>وضعیت جهان</h2></div><span class="status">جهان در انتظار آغاز</span></div><div class="overview-grid"><article class="feature"><h3>کشور خود را انتخاب کن</h3><p>هر بازیکن فقط می‌تواند مالک یک کشور باشد. انتخاب کشور پس از ثبت نهایی قابل تغییر نیست.</p><button class="primary" data-goto="countries">مشاهده کشورها</button></article><article class="feature dark"><h3>آماده‌سازی جهان</h3><p>بازی پس از ثبت‌نام حداقل ۱۰ بازیکن و آغاز توسط مدیر شروع می‌شود.</p><div class="progress"><i style="width:3.3%"></i></div><small>۱ از ۳۰ جایگاه نمایشی</small></article></div><div class="section-head"><h2>رویدادهای اخیر</h2></div><div id="events" class="events"><p class="muted">هنوز رویدادی ثبت نشده است.</p></div></section>
+<section id="countries" class="panel"><div class="section-head"><div><p class="eyebrow">نقشه سیاسی</p><h2>انتخاب کشور</h2></div><span class="muted">۳۰ کشور</span></div><div id="countryGrid" class="country-grid"></div></section>
+<section id="economy" class="panel"><div class="section-head"><div><p class="eyebrow">مدیریت منابع</p><h2>اقتصاد ملی</h2></div></div><div class="resource-grid"><article><small>نفت</small><b>۱۲۰</b><span>واحد</span></article><article><small>گاز</small><b>۹۰</b><span>واحد</span></article><article><small>غذا</small><b>۲۵۰</b><span>واحد</span></article><article><small>انرژی</small><b>۱۰۰</b><span>واحد</span></article></div><p class="notice">این مقادیر فعلاً داده‌های آزمایشی رابط کاربری هستند؛ اقتصاد چندبازیکنه و ذخیره‌سازی سروری در مرحله بعد پیاده‌سازی می‌شود.</p></section>
+<section id="diplomacy" class="panel"><div class="section-head"><div><p class="eyebrow">روابط بین‌الملل</p><h2>دیپلماسی</h2></div></div><div class="action-grid"><article><h3>پیمان عدم تعرض</h3><p>پیشنهاد توافق برای کاهش تنش میان کشورها.</p><button class="secondary" data-action="پیشنهاد پیمان عدم تعرض ثبت شد">ثبت پیشنهاد</button></article><article><h3>توافق تجاری</h3><p>آغاز مذاکره برای تبادل منابع و کالا.</p><button class="secondary" data-action="درخواست مذاکره تجاری ثبت شد">درخواست مذاکره</button></article><article><h3>ائتلاف</h3><p>دعوت از کشورها برای تشکیل ائتلاف.</p><button class="secondary" data-action="دعوت‌نامه ائتلاف آماده شد">ایجاد دعوت‌نامه</button></article></div></section>
+<section id="military" class="panel"><div class="section-head"><div><p class="eyebrow">امنیت ملی</p><h2>نیروها و آمادگی</h2></div></div><div class="action-grid"><article><h3>نیروی زمینی</h3><b>سطح ۱</b><p>ظرفیت و آمادگی: داده آزمایشی</p></article><article><h3>نیروی هوایی</h3><b>سطح ۱</b><p>ظرفیت و آمادگی: داده آزمایشی</p></article><article><h3>نیروی دریایی</h3><b>سطح ۱</b><p>ظرفیت و آمادگی: داده آزمایشی</p></article></div><p class="notice">سامانه نظامی در قالب آمار و تصمیم‌های انتزاعی بازی طراحی می‌شود.</p></section>
+<section id="reports" class="panel"><div class="section-head"><div><p class="eyebrow">مرکز پیام‌ها</p><h2>گزارش‌ها و رویدادها</h2></div></div><div id="reportList" class="events"><p class="muted">گزارشی وجود ندارد.</p></div></section>
+</main>
+<dialog id="claimDialog"><form method="dialog"><h3 id="dialogTitle">انتخاب کشور</h3><p id="dialogText">این کشور برای شما ثبت شود؟</p><menu><button class="ghost" value="cancel">انصراف</button><button id="confirmClaim" class="primary" value="confirm">تأیید انتخاب</button></menu></form></dialog>
+<footer>WORLD WAR: GLOBAL DOMINION <span>نسخه آزمایشی رابط کاربری</span></footer>
+<script src="/app.js"></script>
+</body></html>
