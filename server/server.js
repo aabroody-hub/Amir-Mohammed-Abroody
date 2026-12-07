@@ -1,0 +1,95 @@
+'use strict';
+const express=require('express');
+const path=require('path');
+const bcrypt=require('bcryptjs');
+const jwt=require('jsonwebtoken');
+const helmet=require('helmet');
+const cors=require('cors');
+const rateLimit=require('express-rate-limit');
+const {Pool}=require('pg');
+const app=express();
+const PORT=process.env.PORT||3000;
+const JWT_SECRET=process.env.JWT_SECRET;
+if(!process.env.DATABASE_URL||!JWT_SECRET){console.error('DATABASE_URL and JWT_SECRET are required');process.exit(1)}
+const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false},max:10,idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
+app.use(helmet({contentSecurityPolicy:false}));
+app.use(cors({origin:process.env.ALLOWED_ORIGIN?process.env.ALLOWED_ORIGIN.split(','):true}));
+app.use(express.json({limit:'32kb'}));
+app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false}));
+const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
+function auth(req,res,next){const h=req.headers.authorization||'';const token=h.startsWith('Bearer ')?h.slice(7):'';try{req.user=jwt.verify(token,JWT_SECRET);next()}catch{res.status(401).json({error:'برای ادامه وارد حساب شو.'})}}
+function admin(req,res,next){if(req.user?.role!=='admin')return res.status(403).json({error:'دسترسی مدیر لازم است.'});next()}
+function tokenFor(p){return jwt.sign({id:p.id,username:p.username,role:p.role},JWT_SECRET,{expiresIn:'7d',issuer:'wwgd',audience:'wwgd-player'})}
+app.get('/api/health',(req,res)=>res.json({ok:true,service:'wwgd-api',version:'0.2.0'}));
+app.post('/api/auth/register',asyncRoute(async(req,res)=>{
+ const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||''),displayName=String(req.body.display_name||username).trim().slice(0,80);
+ if(!/^[a-z0-9_]{3,24}$/.test(username))return res.status(400).json({error:'نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا زیرخط باشد.'});
+ if(password.length<8||password.length>72)return res.status(400).json({error:'رمز عبور باید حداقل ۸ و حداکثر ۷۲ نویسه باشد.'});
+ const count=await pool.query('SELECT count(*)::int AS n FROM players');
+ const first=count.rows[0].n===0;
+ if(first&&(!process.env.ADMIN_BOOTSTRAP_KEY||req.body.admin_key!==process.env.ADMIN_BOOTSTRAP_KEY))return res.status(403).json({error:'ثبت‌نام نخستین مدیر نیازمند کلید راه‌اندازی مدیر است.'});
+ if(!first&&req.body.admin_key)return res.status(403).json({error:'ساخت مدیر جدید از این مسیر مجاز نیست.'});
+ const hash=await bcrypt.hash(password,12);
+ try{
+  const q=await pool.query('INSERT INTO players(username,password_hash,role,display_name) VALUES($1,$2,$3,$4) RETURNING id,username,role,display_name,created_at',[username,hash,first?'admin':'player',displayName]);
+  const p=q.rows[0];res.status(201).json({token:tokenFor(p),player:p});
+ }catch(e){if(e.code==='23505')return res.status(409).json({error:'این نام کاربری قبلاً ثبت شده است.'});throw e}
+}));
+app.post('/api/auth/login',asyncRoute(async(req,res)=>{
+ const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||'');
+ const q=await pool.query('SELECT id,username,password_hash,role,display_name FROM players WHERE username=$1',[username]);
+ if(!q.rowCount||!await bcrypt.compare(password,q.rows[0].password_hash))return res.status(401).json({error:'نام کاربری یا رمز عبور اشتباه است.'});
+ const p=q.rows[0];await pool.query('UPDATE players SET last_seen_at=now() WHERE id=$1',[p.id]);delete p.password_hash;
+ res.json({token:tokenFor(p),player:p});
+}));
+app.get('/api/auth/me',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT id,username,role,display_name,avatar_url,created_at FROM players WHERE id=$1',[req.user.id]);if(!q.rowCount)return res.status(401).json({error:'حساب پیدا نشد.'});res.json({player:q.rows[0]})}));
+app.get('/api/world',asyncRoute(async(req,res)=>{
+ const [w,c]=await Promise.all([pool.query('SELECT id,status,start_at,updated_at FROM world_state WHERE id=1'),pool.query('SELECT count(*)::int AS total,count(owner_id)::int AS claimed FROM countries')]);
+ res.json({world:w.rows[0]||{status:'waiting'},countries:c.rows[0]});
+}));
+app.get('/api/countries',asyncRoute(async(req,res)=>{
+ const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,c.owner_id,CASE WHEN c.owner_id IS NULL THEN NULL ELSE p.display_name END AS owner_name, e.treasury,e.population,e.food,e.energy,e.fuel,e.raw_materials,e.industry_level,e.research_level,e.tax_rate,m.land_readiness,m.air_readiness,m.naval_readiness FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY c.id');
+ res.json({countries:q.rows});
+}));
+app.post('/api/countries/claim',auth,asyncRoute(async(req,res)=>{
+ const id=Number(req.body.country_id);if(!Number.isInteger(id)||id<1||id>30)return res.status(400).json({error:'شناسه کشور معتبر نیست.'});
+ const client=await pool.connect();try{await client.query('BEGIN');
+ const own=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(own.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'هر بازیکن فقط می‌تواند مالک یک کشور باشد.'})}
+ const q=await client.query('UPDATE countries SET owner_id=$1,claimed_at=now() WHERE id=$2 AND owner_id IS NULL RETURNING id,name_fa,name_en',[req.user.id,id]);
+ if(!q.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'این کشور قبلاً انتخاب شده یا وجود ندارد.'})}
+ await client.query('INSERT INTO country_economy(country_id) VALUES($1) ON CONFLICT DO NOTHING',[id]);
+ await client.query('INSERT INTO country_military(country_id) VALUES($1) ON CONFLICT DO NOTHING',[id]);
+ await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('country_claimed',$1,$2,jsonb_build_object('country_name',$3))",[id,req.user.id,q.rows[0].name_fa]);
+ await client.query('COMMIT');res.status(201).json({country:q.rows[0]});
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}));
+app.get('/api/me/country',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,e.*,m.land_readiness,m.air_readiness,m.naval_readiness,m.defense_research FROM countries c LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id WHERE c.owner_id=$1',[req.user.id]);res.json({country:q.rows[0]||null})}));
+app.post('/api/economy/invest',auth,asyncRoute(async(req,res)=>{
+ const kind=String(req.body.kind||'');const costs={factory:1000,farm:700,power_plant:1200,mine:900,research_lab:1500};if(!costs[kind])return res.status(400).json({error:'نوع سرمایه‌گذاری معتبر نیست.'});
+ const client=await pool.connect();try{await client.query('BEGIN');const c=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!c.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا یک کشور انتخاب کن.'})}
+ const id=c.rows[0].id;const e=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]);if(!e.rowCount||Number(e.rows[0].treasury)<costs[kind]){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه کافی نیست.'})}
+ await client.query('UPDATE country_economy SET treasury=treasury-$2,industry_level=industry_level+CASE WHEN $3=\'factory\' THEN 1 ELSE 0 END,research_level=research_level+CASE WHEN $3=\'research_lab\' THEN 1 ELSE 0 END,updated_at=now() WHERE country_id=$1',[id,costs[kind],kind]);
+ await client.query('INSERT INTO country_buildings(country_id,building_type) VALUES($1,$2) ON CONFLICT(country_id,building_type) DO UPDATE SET level=country_buildings.level+1',[id,kind]);
+ await client.query('INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES(\'investment\',$1,$2,jsonb_build_object(\'building\',$3,\'cost\',$4))',[id,req.user.id,kind,costs[kind]]);
+ const updated=await client.query('SELECT treasury,industry_level,research_level FROM country_economy WHERE country_id=$1',[id]);await client.query('COMMIT');res.json({economy:updated.rows[0]});
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}));
+app.post('/api/diplomacy/propose',auth,asyncRoute(async(req,res)=>{
+ const target=Number(req.body.target_country_id),type=String(req.body.treaty_type||'');if(!['trade','alliance','non_aggression','peace','sanction'].includes(type))return res.status(400).json({error:'نوع پیمان نامعتبر است.'});
+ const own=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);if(!own.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});if(!Number.isInteger(target)||target===own.rows[0].id)return res.status(400).json({error:'کشور مقصد معتبر نیست.'});
+ const q=await pool.query('INSERT INTO diplomacy_treaties(proposer_country_id,target_country_id,treaty_type) VALUES($1,$2,$3) RETURNING *',[own.rows[0].id,target,type]);res.status(201).json({treaty:q.rows[0]});
+}));
+app.get('/api/diplomacy',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT t.*,a.name_fa AS proposer_name,b.name_fa AS target_name FROM diplomacy_treaties t JOIN countries a ON a.id=t.proposer_country_id JOIN countries b ON b.id=t.target_country_id WHERE a.owner_id=$1 OR b.owner_id=$1 ORDER BY t.created_at DESC LIMIT 100',[req.user.id]);res.json({treaties:q.rows})}));
+app.post('/api/diplomacy/:id/respond',auth,asyncRoute(async(req,res)=>{
+ const status=req.body.status;if(!['accepted','rejected'].includes(status))return res.status(400).json({error:'پاسخ نامعتبر است.'});
+ const q=await pool.query("UPDATE diplomacy_treaties t SET status=$1,updated_at=now() FROM countries c WHERE t.id=$2 AND c.id=t.target_country_id AND c.owner_id=$3 AND t.status='pending' RETURNING t.*",[status,req.params.id,req.user.id]);if(!q.rowCount)return res.status(404).json({error:'پیشنهاد در انتظار برای کشور شما پیدا نشد.'});res.json({treaty:q.rows[0]});
+}));
+app.get('/api/messages',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT m.id,m.channel,m.body,m.created_at,p.username,p.display_name,c.name_fa AS country_name FROM game_messages m JOIN players p ON p.id=m.player_id LEFT JOIN countries c ON c.id=m.country_id ORDER BY m.id DESC LIMIT 100');res.json({messages:q.rows.reverse()})}));
+app.post('/api/messages',auth,asyncRoute(async(req,res)=>{const body=String(req.body.body||'').trim(),channel=req.body.channel==='diplomacy'?'diplomacy':'global';if(!body||body.length>1000)return res.status(400).json({error:'متن پیام باید بین ۱ تا ۱۰۰۰ نویسه باشد.'});const c=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);const q=await pool.query('INSERT INTO game_messages(player_id,country_id,channel,body) VALUES($1,$2,$3,$4) RETURNING id,channel,body,created_at',[req.user.id,c.rows[0]?.id||null,channel,body]);res.status(201).json({message:q.rows[0]})}));
+app.get('/api/admin/overview',auth,admin,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT (SELECT count(*)::int FROM players) players,(SELECT count(*)::int FROM countries WHERE owner_id IS NOT NULL) claimed,(SELECT status FROM world_state WHERE id=1) world_status");res.json(q.rows[0])}));
+app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=req.body.status;if(!['waiting','running','paused'].includes(status))return res.status(400).json({error:'وضعیت جهان نامعتبر است.'});if(status==='running'){const n=await pool.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');if(n.rows[0].n<10)return res.status(409).json({error:'برای آغاز جهان حداقل ۱۰ کشور باید انتخاب شده باشد.'})}const q=await pool.query('UPDATE world_state SET status=$1,updated_at=now() WHERE id=1 RETURNING *',[status]);res.json({world:q.rows[0]})}));
+app.use(express.static(path.join(__dirname,'..'),{extensions:['html']}));
+app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'..','index.html')));
+app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:'خطای داخلی سرور رخ داد.'})});
+app.listen(PORT,()=>console.log('WWGD server listening on '+PORT));
+process.on('SIGTERM',()=>pool.end().finally(()=>process.exit(0)));
