@@ -124,10 +124,44 @@ app.post('/api/trade/offers/:id/cancel',auth,asyncRoute(async(req,res)=>{
 
 app.post('/api/admin/schedule',auth,admin,asyncRoute(async(req,res)=>{const value=req.body.start_at;if(typeof value!=='string'||!value.trim()||Number.isNaN(Date.parse(value)))return res.status(400).json({error:'زمان شروع معتبر نیست.'});const q=await pool.query('UPDATE world_state SET start_at=$1,updated_at=now() WHERE id=1 RETURNING id,status,start_at,updated_at',[new Date(value).toISOString()]);res.json({world:q.rows[0]})}));
 app.post('/api/economy/tax',auth,asyncRoute(async(req,res)=>{const rate=Number(req.body.tax_rate);if(!Number.isFinite(rate)||rate<0||rate>50)return res.status(400).json({error:'نرخ مالیات باید بین صفر تا ۵۰ درصد باشد.'});const q=await pool.query('UPDATE country_economy e SET tax_rate=$1,updated_at=now() FROM countries c WHERE c.id=e.country_id AND c.owner_id=$2 RETURNING e.tax_rate',[rate,req.user.id]);if(!q.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});res.json({tax_rate:q.rows[0].tax_rate})}));
-app.post('/api/admin/tick',auth,admin,asyncRoute(async(req,res)=>{const client=await pool.connect();try{await client.query('BEGIN');const w=await client.query('SELECT status,last_tick_at FROM world_state WHERE id=1 FOR UPDATE');if(!w.rowCount||w.rows[0].status!=='running'){await client.query('ROLLBACK');return res.status(409).json({error:'جهان باید در حال اجرا باشد.'})}if(w.rows[0].last_tick_at&&Date.now()-new Date(w.rows[0].last_tick_at).getTime()<3600000){await client.query('ROLLBACK');return res.status(429).json({error:'هر نوبت اقتصادی فقط یک‌بار در هر ساعت اجرا می‌شود.'})}
-const changed=await client.query("UPDATE country_economy e SET treasury=e.treasury+GREATEST(0,FLOOR(e.population*e.tax_rate/100000))::bigint,food=e.food+FLOOR(e.population/1000000)::bigint*10+COALESCE((SELECT b.level*30 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='farm'),0),energy=e.energy+COALESCE((SELECT b.level*20 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='power_plant'),0),fuel=e.fuel+COALESCE((SELECT b.level*10 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='mine'),0),raw_materials=e.raw_materials+COALESCE((SELECT b.level*25 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='mine'),0),updated_at=now() RETURNING e.country_id");
-await client.query('UPDATE world_state SET last_tick_at=now(),updated_at=now() WHERE id=1');await client.query("INSERT INTO game_events(event_type,payload) VALUES('economic_tick',jsonb_build_object('countries_updated',$1))",[changed.rowCount]);await client.query('COMMIT');res.json({ok:true,countries_updated:changed.rowCount})}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}}));
-
+async function runEconomicTick(){
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const w=await client.query('SELECT status,start_at,last_tick_at FROM world_state WHERE id=1 FOR UPDATE');
+  if(!w.rowCount){await client.query('ROLLBACK');return {ran:false,reason:'missing_world'};}
+  let world=w.rows[0];
+  if(world.status==='waiting'&&world.start_at&&new Date(world.start_at)<=new Date()){
+   const claimed=await client.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');
+   if(claimed.rows[0].n>=10){
+    const begun=await client.query("UPDATE world_state SET status='running',updated_at=now() WHERE id=1 RETURNING status,start_at,last_tick_at");
+    world=begun.rows[0];
+   }
+  }
+  if(world.status!=='running'){await client.query('ROLLBACK');return {ran:false,reason:'not_running'};}
+  if(world.last_tick_at&&Date.now()-new Date(world.last_tick_at).getTime()<3600000){await client.query('ROLLBACK');return {ran:false,reason:'cooldown'};}
+  const changed=await client.query(`
+   UPDATE country_economy e SET
+    treasury=e.treasury+GREATEST(0,FLOOR(e.population*e.tax_rate/100000))::bigint+e.industry_level*100,
+    food=GREATEST(0,e.food+FLOOR(e.population/1000000)::bigint*10+COALESCE((SELECT b.level*30 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='farm'),0)-FLOOR(e.population/1000000)::bigint*8),
+    energy=GREATEST(0,e.energy+COALESCE((SELECT b.level*20 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='power_plant'),0)-e.industry_level*5),
+    fuel=GREATEST(0,e.fuel+COALESCE((SELECT b.level*10 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='mine'),0)-e.industry_level*2),
+    raw_materials=GREATEST(0,e.raw_materials+COALESCE((SELECT b.level*25 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='mine'),0)-COALESCE((SELECT b.level*10 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='factory'),0)),
+    updated_at=now()
+   RETURNING e.country_id
+  `);
+  await client.query('UPDATE world_state SET last_tick_at=now(),updated_at=now() WHERE id=1');
+  await client.query("INSERT INTO game_events(event_type,payload) VALUES('economic_tick',jsonb_build_object('countries_updated',$1,'ruleset','production-consumption-v1'))",[changed.rowCount]);
+  await client.query('COMMIT');
+  return {ran:true,countries_updated:changed.rowCount};
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}
+app.post('/api/admin/tick',auth,admin,asyncRoute(async(req,res)=>{
+ const result=await runEconomicTick();
+ if(!result.ran&&result.reason==='not_running')return res.status(409).json({error:'جهان باید در حال اجرا باشد.'});
+ if(!result.ran&&result.reason==='cooldown')return res.status(429).json({error:'هر نوبت اقتصادی فقط یک‌بار در هر ساعت اجرا می‌شود.'});
+ res.json({ok:true,countries_updated:result.countries_updated});
+}));
 
 app.post('/api/military/upgrade',auth,asyncRoute(async(req,res)=>{const branch=String(req.body.branch||'');const fields={land:'land_readiness',air:'air_readiness',naval:'naval_readiness'};if(!fields[branch])return res.status(400).json({error:'شاخه نیرو معتبر نیست.'});const client=await pool.connect();try{await client.query('BEGIN');const own=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!own.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'})}const id=own.rows[0].id;const m=await client.query('SELECT '+fields[branch]+' AS readiness FROM country_military WHERE country_id=$1 FOR UPDATE',[id]);const current=Number(m.rows[0]?.readiness||0);if(current>=100){await client.query('ROLLBACK');return res.status(409).json({error:'آمادگی این نیرو به سقف ۱۰۰ رسیده است.'})}const cost=800+current*20;const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]);if(Number(funds.rows[0]?.treasury||0)<cost){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه کافی نیست؛ هزینه ارتقا '+cost+' است.'})}const next=Math.min(100,current+5);await client.query('UPDATE country_economy SET treasury=treasury-$2,updated_at=now() WHERE country_id=$1',[id,cost]);const updated=await client.query('UPDATE country_military SET '+fields[branch]+'=$2,updated_at=now() WHERE country_id=$1 RETURNING land_readiness,air_readiness,naval_readiness',[id,next]);await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('military_upgrade',$1,$2,jsonb_build_object('branch',$3,'readiness',$4,'cost',$5))",[id,req.user.id,branch,next,cost]);await client.query('COMMIT');res.json({military:updated.rows[0],cost})}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}}));
 app.put('/api/profile',auth,asyncRoute(async(req,res)=>{const name=String(req.body.display_name||'').trim();if(name.length<2||name.length>80)return res.status(400).json({error:'نام نمایشی باید بین ۲ تا ۸۰ نویسه باشد.'});const q=await pool.query('UPDATE players SET display_name=$1 WHERE id=$2 RETURNING id,username,role,display_name,avatar_url,created_at',[name,req.user.id]);res.json({player:q.rows[0]})}));
@@ -136,5 +170,8 @@ app.get('/api/events',asyncRoute(async(req,res)=>{const q=await pool.query(`SELE
 app.use(express.static(path.join(__dirname,'..'),{extensions:['html']}));
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'..','index.html')));
 app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:'خطای داخلی سرور رخ داد.'})});
+// Automatic hourly game turns. The world_state row lock prevents duplicate turns across instances.
+const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
+if(typeof tickTimer.unref==='function')tickTimer.unref();
 app.listen(PORT,()=>console.log('WWGD server listening on '+PORT));
 process.on('SIGTERM',()=>pool.end().finally(()=>process.exit(0)));
