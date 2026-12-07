@@ -7,7 +7,7 @@
 <title>WORLD WAR: GLOBAL DOMINION</title>
 </head>
 <body>
-<header class="topbar"><div class="brand"><span class="brand-mark">WG</span><div><b>WORLD WAR</b><small>GLOBAL DOMINION</small></div></div><div class="top-actions"><span id="connection" class="pill">حالت نمایشی</span><button id="profileBtn" class="ghost">پروفایل</button></div></header>
+<header class="topbar"><div class="brand"><span class="brand-mark">WG</span><div><b>WORLD WAR</b><small>GLOBAL DOMINION</small></div></div><div class="top-actions"><span id="connection" class="pill">حالت نمایشی</span><button id="authBtn" class="primary">ورود / ثبت‌نام</button><button id="profileBtn" class="ghost">پروفایل</button></div></header>
 <main class="shell">
 <section class="hero"><div><p class="eyebrow">جهان استراتژیک مشترک</p><h1>سرنوشت جهان را<br><em>تغییر بده.</em></h1><p class="muted">کشورت را انتخاب کن، اقتصاد بساز، مذاکره کن و برای قدرت رقابت کن.</p></div><div class="world-orb"><span>GLOBAL</span><b>30</b><small>کشور قابل انتخاب</small></div></section>
 <section class="stats">
@@ -25,6 +25,7 @@
 <section id="reports" class="panel"><div class="section-head"><div><p class="eyebrow">مرکز پیام‌ها</p><h2>گزارش‌ها و رویدادها</h2></div></div><div id="reportList" class="events"><p class="muted">گزارشی وجود ندارد.</p></div></section>
 </main>
 <dialog id="claimDialog"><form method="dialog"><h3 id="dialogTitle">انتخاب کشور</h3><p id="dialogText">این کشور برای شما ثبت شود؟</p><menu><button class="ghost" value="cancel">انصراف</button><button id="confirmClaim" class="primary" value="confirm">تأیید انتخاب</button></menu></form></dialog>
+<dialog id="authDialog"><form id="authForm"><h3>ورود به جهان مشترک</h3><p class="muted">برای ذخیره پیشرفت و انتخاب کشور وارد حساب شو.</p><label>نام کاربری</label><input name="username" minlength="3" maxlength="24" required autocomplete="username" placeholder="نام انگلیسی"><label>رمز عبور</label><input name="password" type="password" minlength="8" required autocomplete="current-password" placeholder="حداقل ۸ نویسه"><label>نام نمایشی (برای ثبت‌نام)</label><input name="display_name" maxlength="80" placeholder="نام فرمانده"><label>کلید راه‌اندازی مدیر (فقط مدیر نخست)</label><input name="admin_key" type="password" autocomplete="off" placeholder="در صورت داشتن کلید مدیر"><div class="auth-actions"><button type="button" id="loginBtn" class="secondary">ورود</button><button type="button" id="registerBtn" class="primary">ساخت حساب</button><button type="button" id="closeAuth" class="ghost">بستن</button></div><p id="authMessage" class="muted"></p></form></dialog>
 <footer>WORLD WAR: GLOBAL DOMINION <span>نسخه آزمایشی رابط کاربری</span></footer>
 <script src="/app.js"></script>
 </body></html>
