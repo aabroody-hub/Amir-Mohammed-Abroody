@@ -121,6 +121,7 @@ app.post('/api/trade/offers/:id/cancel',auth,asyncRoute(async(req,res)=>{
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
 
+app.post('/api/admin/schedule',auth,admin,asyncRoute(async(req,res)=>{const value=req.body.start_at;if(typeof value!=='string'||!value.trim()||Number.isNaN(Date.parse(value)))return res.status(400).json({error:'زمان شروع معتبر نیست.'});const q=await pool.query('UPDATE world_state SET start_at=$1,updated_at=now() WHERE id=1 RETURNING id,status,start_at,updated_at',[new Date(value).toISOString()]);res.json({world:q.rows[0]})}));
 app.use(express.static(path.join(__dirname,'..'),{extensions:['html']}));
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'..','index.html')));
 app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:'خطای داخلی سرور رخ داد.'})});
