@@ -37,7 +37,7 @@ The first registered account must submit the bootstrap key and becomes the initi
 - `/api/admin/overview`, `/api/admin/world`
 
 ## Not yet complete
-This is an active development build, not a finished commercial game. Remaining work includes full production/tax balancing and scheduled simulation, richer market rules, real-time chat/notifications, full profile management, phone/email verification, complete admin tools, robust automated integration tests, security review, and live deployment. The current frontend uses the API when deployed with the backend; the local browser demo is not a shared multiplayer world.
+This is an active development build, not a finished commercial game. Remaining work includes a full geographic map, additional production chains and price simulation, scheduled automatic economic turns, live chat/notifications, avatar upload/storage, phone/email verification, expanded admin tools, complete automated integration tests, security review, and live deployment. Military gameplay is abstract readiness management only. The current frontend uses the API when deployed with the backend; the local browser demo is not a shared multiplayer world.
 
 ## Hosting
 Render currently requires billing information before it will create a service in the connected workspace. No paid resource has been created and no live game URL is available yet.
