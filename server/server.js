@@ -25,15 +25,17 @@ app.post('/api/auth/register',asyncRoute(async(req,res)=>{
  const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||''),displayName=String(req.body.display_name||username).trim().slice(0,80);
  if(!/^[a-z0-9_]{3,24}$/.test(username))return res.status(400).json({error:'نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا زیرخط باشد.'});
  if(password.length<8||password.length>72)return res.status(400).json({error:'رمز عبور باید حداقل ۸ و حداکثر ۷۲ نویسه باشد.'});
- const count=await pool.query('SELECT count(*)::int AS n FROM players');
- const first=count.rows[0].n===0;
- if(first&&(!process.env.ADMIN_BOOTSTRAP_KEY||req.body.admin_key!==process.env.ADMIN_BOOTSTRAP_KEY))return res.status(403).json({error:'ثبت‌نام نخستین مدیر نیازمند کلید راه‌اندازی مدیر است.'});
- if(!first&&req.body.admin_key)return res.status(403).json({error:'ساخت مدیر جدید از این مسیر مجاز نیست.'});
- const hash=await bcrypt.hash(password,12);
+ const hash=await bcrypt.hash(password,12),client=await pool.connect();
  try{
-  const q=await pool.query('INSERT INTO players(username,password_hash,role,display_name) VALUES($1,$2,$3,$4) RETURNING id,username,role,display_name,created_at',[username,hash,first?'admin':'player',displayName]);
-  const p=q.rows[0];res.status(201).json({token:tokenFor(p),player:p});
- }catch(e){if(e.code==='23505')return res.status(409).json({error:'این نام کاربری قبلاً ثبت شده است.'});throw e}
+  await client.query('BEGIN');
+  await client.query('SELECT pg_advisory_xact_lock($1)',[734829105]);
+  const count=await client.query('SELECT count(*)::int AS n FROM players');
+  const first=count.rows[0].n===0;
+  if(first&&(!process.env.ADMIN_BOOTSTRAP_KEY||req.body.admin_key!==process.env.ADMIN_BOOTSTRAP_KEY)){await client.query('ROLLBACK');return res.status(403).json({error:'ثبت‌نام نخستین مدیر نیازمند کلید راه‌اندازی مدیر است.'})}
+  if(!first&&req.body.admin_key){await client.query('ROLLBACK');return res.status(403).json({error:'ساخت مدیر جدید از این مسیر مجاز نیست.'})}
+  const q=await client.query('INSERT INTO players(username,password_hash,role,display_name) VALUES($1,$2,$3,$4) RETURNING id,username,role,display_name,created_at',[username,hash,first?'admin':'player',displayName]);
+  const p=q.rows[0];await client.query('COMMIT');res.status(201).json({token:tokenFor(p),player:p});
+ }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'این نام کاربری قبلاً ثبت شده است.'});throw e}finally{client.release()}
 }));
 app.post('/api/auth/login',asyncRoute(async(req,res)=>{
  const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||'');
