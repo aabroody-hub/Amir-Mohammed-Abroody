@@ -2,42 +2,47 @@
 
 A Persian-first, mobile-friendly browser strategy game (PWA) with a Node.js/Express API and PostgreSQL persistence.
 
-## Current implementation
-- Persian RTL responsive game interface and PWA shell
-- 30 seeded countries in the Neon database
-- Account registration/login with bcrypt password hashing and JWT sessions
-- First-account admin bootstrap using a private environment key
-- One-country-per-player ownership enforced in PostgreSQL
-- Shared world state and admin start/pause controls (world starts after at least 2 countries are claimed)
-- Country economy and resource balances; transactional building investments
-- Resource marketplace with reserved listings, purchase settlement, and cancellation
-- Diplomatic proposals and responses
-- Global/diplomacy message API
-- Abstract military readiness data
-- Database-backed event log
+## Implemented in this development build
 
-## Backend setup
-Run the service from the repository root:
-1. `cd server && npm install`
-2. Set `DATABASE_URL` to the Neon PostgreSQL connection string.
-3. Set `JWT_SECRET` to a strong random secret (at least 32 random bytes).
-4. Set `ADMIN_BOOTSTRAP_KEY` to a private one-time registration key.
-5. Run `npm start` from the `server/` directory. For a fresh database, apply `server/schema.sql` once before starting the service.
+- Persian RTL responsive interface and installable PWA shell
+- 30 seeded countries stored in PostgreSQL
+- Registration/login with bcrypt password hashing and 7-day JWT sessions
+- First-account administrator bootstrap using a private environment variable
+- One country per player, enforced transactionally
+- Shared world status: waiting, running, paused; the world can start after at least **2 countries** are claimed
+- Country treasury, population, tax rate, food, energy, fuel, and raw materials
+- Building investments for farms, factories, power plants, mines, and research labs
+- Hourly economic tick with a database lock to prevent duplicate turns across server instances
+- Resource marketplace with reserved stock, purchase settlement, and cancellation
+- Diplomatic proposals and accept/reject responses
+- Global chat API and database-backed event history
+- Abstract land, air, and naval readiness upgrades
+- Public leaderboard and event feed
+- Editable player display name
+- Admin controls for scheduling, starting, pausing, and manually advancing the world
 
-The first registered account must submit the bootstrap key and becomes the initial administrator. Subsequent accounts are regular players. Never commit secrets or send them in chat.
+## Local backend setup
 
-## Main API routes
-- `/api/health`, `/api/world`, `/api/countries`
-- `/api/auth/register`, `/api/auth/login`, `/api/auth/me`
-- `/api/countries/claim`, `/api/me/country`
-- `/api/economy/invest`
-- `/api/trade/offers` and offer buy/cancel routes
-- `/api/diplomacy`, treaty proposal and response routes
-- `/api/messages`
-- `/api/admin/overview`, `/api/admin/world`
+Requirements: Node.js 20+ and PostgreSQL.
+
+1. From the repository root, run `cd server && npm install`.
+2. Configure `DATABASE_URL` with the PostgreSQL connection string.
+3. Configure `JWT_SECRET` with at least 32 random bytes.
+4. Configure `ADMIN_BOOTSTRAP_KEY` with a long private one-time registration key.
+5. Apply `server/schema.sql` once to a fresh database.
+6. Run `npm start` from the `server/` directory.
+
+The first registered account must provide the bootstrap key and becomes the administrator. Later accounts are regular players. Never commit real secrets or send them in chat.
+
+## Validation
+
+- Browser JavaScript: `node --check app.js`
+- Backend JavaScript: `cd server && npm run check`
 
 ## Not yet complete
-This is an active development build, not a finished commercial game. Remaining work includes a full geographic map, additional production chains and price simulation, automatic hourly economic turns, live chat/notifications (chat refreshes while the reports tab is open), avatar upload/storage, phone/email verification, expanded admin tools, complete automated integration tests, security review, and live deployment. Military gameplay is abstract readiness management only. The current frontend uses the API when deployed with the backend; the local browser demo is not a shared multiplayer world.
 
-## Hosting
-Render currently requires billing information before it will create a service in the connected workspace. No paid resource has been created and no live game URL is available yet.
+This is an active development build, **not yet a finished or deployed multiplayer game**. Remaining work includes a full interactive geographic map, deeper production chains and market price simulation, avatar upload/storage, phone/email verification, expanded administration and moderation, integration tests, and a complete security review. Military gameplay is currently abstract readiness management, not a tactical combat simulator.
+
+## Hosting status
+
+The repository is public, but no production hosting service has been successfully deployed and no live game URL is available yet. The game requires the Express backend and PostgreSQL database to be hosted continuously for independent players to share the same world. Do not treat the GitHub repository page as the playable game.
