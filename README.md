@@ -22,7 +22,7 @@ Run the service from the repository root:
 2. Set `DATABASE_URL` to the Neon PostgreSQL connection string.
 3. Set `JWT_SECRET` to a strong random secret (at least 32 random bytes).
 4. Set `ADMIN_BOOTSTRAP_KEY` to a private one-time registration key.
-5. Run `npm start` from the `server/` directory.
+5. Run `npm start` from the `server/` directory. For a fresh database, apply `server/schema.sql` once before starting the service.
 
 The first registered account must submit the bootstrap key and becomes the initial administrator. Subsequent accounts are regular players. Never commit secrets or send them in chat.
 
