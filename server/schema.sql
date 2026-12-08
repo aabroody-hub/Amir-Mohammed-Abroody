@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS world_state (
  updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE world_state ADD COLUMN IF NOT EXISTS last_tick_at timestamptz;
+ALTER TABLE world_state ADD COLUMN IF NOT EXISTS resume_on_server_start boolean NOT NULL DEFAULT false;
 INSERT INTO world_state(id,status) VALUES(1,'waiting') ON CONFLICT(id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS country_economy (
  country_id smallint PRIMARY KEY REFERENCES countries(id) ON DELETE CASCADE,
@@ -51,6 +52,11 @@ CREATE TABLE IF NOT EXISTS country_economy (
  industry_level integer NOT NULL DEFAULT 1,
  research_level integer NOT NULL DEFAULT 1,
  tax_rate numeric(5,2) NOT NULL DEFAULT 10 CHECK(tax_rate BETWEEN 0 AND 50),
+ steel bigint NOT NULL DEFAULT 0 CHECK(steel>=0),
+ machinery bigint NOT NULL DEFAULT 0 CHECK(machinery>=0),
+ electronics bigint NOT NULL DEFAULT 0 CHECK(electronics>=0),
+ consumer_goods bigint NOT NULL DEFAULT 0 CHECK(consumer_goods>=0),
+ medicine bigint NOT NULL DEFAULT 0 CHECK(medicine>=0),
  updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS country_military (
@@ -91,7 +97,7 @@ CREATE TABLE IF NOT EXISTS game_events (
 CREATE TABLE IF NOT EXISTS country_buildings (
  id bigserial PRIMARY KEY,
  country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,
- building_type varchar(32) NOT NULL CHECK(building_type IN ('factory','farm','power_plant','mine','research_lab')),
+ building_type varchar(32) NOT NULL CHECK(building_type IN ('factory','farm','power_plant','mine','research_lab','oil_well','steelworks','electronics_factory','consumer_factory','chemical_plant')),
  level integer NOT NULL DEFAULT 1 CHECK(level BETWEEN 1 AND 100),
  created_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(country_id,building_type)
@@ -99,7 +105,7 @@ CREATE TABLE IF NOT EXISTS country_buildings (
 CREATE TABLE IF NOT EXISTS trade_offers (
  id bigserial PRIMARY KEY,
  seller_country_id smallint NOT NULL REFERENCES countries(id),
- resource_type varchar(24) NOT NULL CHECK(resource_type IN ('food','energy','fuel','raw_materials')),
+ resource_type varchar(24) NOT NULL CHECK(resource_type IN ('food','energy','fuel','raw_materials','steel','machinery','electronics','consumer_goods','medicine')),
  quantity bigint NOT NULL CHECK(quantity>0),
  unit_price bigint NOT NULL CHECK(unit_price>0),
  status varchar(16) NOT NULL DEFAULT 'open' CHECK(status IN ('open','completed','cancelled')),

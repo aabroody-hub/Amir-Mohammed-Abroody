@@ -12,7 +12,8 @@ A Persian-first, mobile-friendly browser strategy game (PWA) with a Node.js/Expr
 - First-account administrator bootstrap using a private environment variable
 - One country per player, enforced transactionally
 - Shared world status: waiting, running, paused; the world can start after at least **2 countries** are claimed
-- Country treasury, population, tax rate, food, energy, fuel, and raw materials
+- Country treasury, population, tax rate, food, energy, fuel, raw materials, steel, machinery, electronics, consumer goods, and medicine
+- Production chains: mining/oil extraction, farming, power generation, machinery, steel, electronics, consumer goods, and medicine
 - Building investments for farms, factories, power plants, mines, and research labs
 - Hourly economic tick with a database lock to prevent duplicate turns across server instances
 - Resource marketplace with reserved stock, purchase settlement, and cancellation
@@ -22,6 +23,7 @@ A Persian-first, mobile-friendly browser strategy game (PWA) with a Node.js/Expr
 - Public leaderboard and event feed
 - Editable player display name
 - Admin controls for scheduling, starting, pausing, and manually advancing the world
+- World clock pause/resume across graceful server shutdown and restart; downtime is not converted into missed turns
 
 ## Local backend setup
 
@@ -43,7 +45,7 @@ The first account must provide the private `ADMIN_BOOTSTRAP_KEY` and a phone num
 
 ## Not yet complete
 
-This is an active development build, **not yet a finished or deployed multiplayer game**. Remaining work includes a full interactive geographic map, deeper production chains and market price simulation, avatar upload/storage, phone/email verification, expanded administration and moderation, integration tests, and a complete security review. Military gameplay is currently abstract readiness management, not a tactical combat simulator.
+This is an active development build, **not yet a finished or deployed multiplayer game**. Remaining work includes a full interactive geographic map, avatar upload/storage, deeper market price simulation, expanded warfare and diplomacy, integration tests, and a complete security review. Military gameplay is currently abstract readiness management, not a tactical combat simulator.
 
 ## Hosting status
 
