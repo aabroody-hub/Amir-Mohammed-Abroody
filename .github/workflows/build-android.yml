@@ -1,10 +1,13 @@
 name: Build Android APK
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       game_server_url:
-        description: 'آدرس HTTPS سرور فعال بازی (مثلاً https://your-game.onrender.com)'
-        required: true
+        description: 'آدرس HTTPS سرور فعال بازی'
+        required: false
+        default: 'https://zooming-friendship-production-c69049e5.up.railway.app'
         type: string
 permissions:
   contents: read
@@ -25,7 +28,7 @@ jobs:
           java-version: '17'
       - name: Validate server URL and configure app
         env:
-          GAME_SERVER_URL: ${{ inputs.game_server_url }}
+          GAME_SERVER_URL: ${{ inputs.game_server_url || 'https://zooming-friendship-production-c69049e5.up.railway.app' }}
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
@@ -34,7 +37,7 @@ jobs:
           if(url.protocol!=='https:') throw new Error('A public HTTPS game server URL is required.');
           const config=JSON.parse(fs.readFileSync('capacitor.config.json','utf8'));
           config.server={...(config.server||{}),url:url.origin,cleartext:false,allowNavigation:[url.hostname]};
-          fs.writeFileSync('capacitor.config.json',JSON.stringify(config,null,2)+'\n');
+          fs.writeFileSync('capacitor.config.json',JSON.stringify(config,null,2)+'\\n');
           NODE
       - name: Install dependencies
         run: npm install
@@ -44,7 +47,7 @@ jobs:
         run: npx cap sync android
       - name: Generate branded launcher icon
         run: node scripts/generate-android-icons.mjs
-      - name: Build debug APK
+      - name: Build installable Android APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
       - name: Upload installable APK
