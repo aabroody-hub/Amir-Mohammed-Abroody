@@ -150,9 +150,9 @@ async function loadWars(){
    info.textContent=w.attacker_name+' ← '+w.defender_name+' · '+states[w.status]+' · دور '+Number(w.round_no)+'/۳ · امتیاز '+w.attacker_points+' - '+w.defender_points+(w.winner_name?' · برنده: '+w.winner_name:'');row.append(info);
    if(w.status==='pending'&&w.my_side==='defender')for(const status of ['accepted','rejected']){const b=document.createElement('button');b.className='secondary';b.textContent=status==='accepted'?'پذیرش جنگ':'رد جنگ';b.onclick=async()=>{try{await api('/wars/'+w.id+'/respond',{method:'POST',body:JSON.stringify({status})});await loadWars()}catch(e){alert(e.message)}};row.append(b)}
    if(w.status==='active'){const round=Number(w.round_no)+1,done=Number(w[w.my_side+'_action_round'])===round;if(!done){const select=document.createElement('select');select.innerHTML='<option value="land">زمینی</option><option value="air">هوایی</option><option value="naval">دریایی</option>';const b=document.createElement('button');b.className='primary';b.textContent='ثبت اقدام این دور';b.onclick=async()=>{try{const out=await api('/wars/'+w.id+'/engage',{method:'POST',body:JSON.stringify({branch:select.value})});alert('امتیاز اقدام شما: '+out.score);await loadWars();await loadWorld()}catch(e){alert(e.message)}};row.append(select,b)}else{const wait=document.createElement('small');wait.textContent='اقدام این دور ثبت شد؛ منتظر طرف مقابل';row.append(wait)}
-    const front=document.createElement('div');front.id='warFront-'+w.id;front.className='war-front';front.dataset.warId=w.id;row.append(front);loadWarFront(w.id);
+    const front=document.createElement('div');front.id='warFront-'+w.id;front.className='war-front';front.dataset.warId=w.id;row.append(front);box.append(row);loadWarFront(w.id);
    }
-   box.append(row);
+   if(w.status!=='active')box.append(row);
   });
  }catch(e){box.textContent=e.message}
 }
