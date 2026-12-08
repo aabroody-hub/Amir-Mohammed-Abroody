@@ -340,6 +340,10 @@ app.put('/api/admin/settings',auth,admin,asyncRoute(async(req,res)=>{
  const q=await pool.query("UPDATE world_state SET turn_interval_minutes=$1,last_tick_at=CASE WHEN status='running' THEN now() ELSE last_tick_at END,updated_at=now() WHERE id=1 RETURNING turn_interval_minutes",[interval]);
  res.json({settings:q.rows[0]});
 }));
+app.get('/api/admin/wars',auth,admin,asyncRoute(async(req,res)=>{
+ const q=await pool.query("SELECT w.id,w.status,w.round_no,w.attacker_points,w.defender_points,a.name_fa AS attacker_name,d.name_fa AS defender_name FROM game_wars w JOIN countries a ON a.id=w.attacker_country_id JOIN countries d ON d.id=w.defender_country_id WHERE w.status IN ('pending','active') ORDER BY w.updated_at DESC LIMIT 100");
+ res.json({wars:q.rows});
+}));
 app.post('/api/admin/wars/:id/end',auth,admin,asyncRoute(async(req,res)=>{
  const q=await pool.query("UPDATE game_wars SET status='ended',winner_country_id=NULL,ended_at=now(),updated_at=now() WHERE id=$1 AND status IN ('pending','active') RETURNING id,status",[req.params.id]);
  if(!q.rowCount)return res.status(404).json({error:'جنگ باز پیدا نشد.'});res.json({war:q.rows[0]});
