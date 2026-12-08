@@ -94,6 +94,13 @@ async function ensureAuthSchema(){
    updated_at timestamptz NOT NULL DEFAULT now(),UNIQUE(war_id,country_id,unit_type)
   );
   CREATE INDEX IF NOT EXISTS war_front_units_war_idx ON war_front_units(war_id,country_id);
+  CREATE TABLE IF NOT EXISTS war_front_participants(
+   war_id bigint NOT NULL REFERENCES game_wars(id) ON DELETE CASCADE,
+   country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,
+   side varchar(8) NOT NULL CHECK(side IN ('attacker','defender')),
+   joined_at timestamptz NOT NULL DEFAULT now(),
+   PRIMARY KEY(war_id,country_id)
+  );
   ALTER TABLE war_front_objectives ADD COLUMN IF NOT EXISTS reward_credits integer NOT NULL DEFAULT 0;
   ALTER TABLE war_front_objectives ADD COLUMN IF NOT EXISTS reward_resource varchar(20);
   ALTER TABLE war_front_objectives ADD COLUMN IF NOT EXISTS reward_amount bigint NOT NULL DEFAULT 0;
@@ -260,10 +267,13 @@ app.post('/api/diplomacy/:id/respond',auth,asyncRoute(async(req,res)=>{
 app.get('/api/wars',auth,asyncRoute(async(req,res)=>{
  const q=await pool.query(`
   SELECT w.*,a.name_fa AS attacker_name,d.name_fa AS defender_name,win.name_fa AS winner_name,
-   CASE WHEN a.owner_id=$1 THEN 'attacker' ELSE 'defender' END AS my_side
+   CASE WHEN a.owner_id=$1 OR EXISTS(SELECT 1 FROM diplomacy_treaties t JOIN countries ally ON ally.id=CASE WHEN t.proposer_country_id=a.id THEN t.target_country_id ELSE t.proposer_country_id END WHERE t.treaty_type='alliance' AND t.status='accepted' AND (t.proposer_country_id=a.id OR t.target_country_id=a.id) AND ally.owner_id=$1) THEN 'attacker' ELSE 'defender' END AS my_side
   FROM game_wars w JOIN countries a ON a.id=w.attacker_country_id
   JOIN countries d ON d.id=w.defender_country_id LEFT JOIN countries win ON win.id=w.winner_country_id
-  WHERE a.owner_id=$1 OR d.owner_id=$1 ORDER BY w.updated_at DESC LIMIT 50
+  WHERE a.owner_id=$1 OR d.owner_id=$1
+   OR EXISTS(SELECT 1 FROM diplomacy_treaties t JOIN countries ally ON ally.id=CASE WHEN t.proposer_country_id=a.id THEN t.target_country_id ELSE t.proposer_country_id END WHERE t.treaty_type='alliance' AND t.status='accepted' AND (t.proposer_country_id=a.id OR t.target_country_id=a.id) AND ally.owner_id=$1)
+   OR EXISTS(SELECT 1 FROM diplomacy_treaties t JOIN countries ally ON ally.id=CASE WHEN t.proposer_country_id=d.id THEN t.target_country_id ELSE t.proposer_country_id END WHERE t.treaty_type='alliance' AND t.status='accepted' AND (t.proposer_country_id=d.id OR t.target_country_id=d.id) AND ally.owner_id=$1)
+  ORDER BY w.updated_at DESC LIMIT 50
  `,[req.user.id]);
  res.json({wars:q.rows});
 }));
@@ -302,15 +312,27 @@ app.get('/api/wars/:id/front',auth,asyncRoute(async(req,res)=>{
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const q=await client.query(`SELECT w.*,a.name_fa AS attacker_name,d.name_fa AS defender_name,a.owner_id AS attacker_owner,d.owner_id AS defender_owner FROM game_wars w JOIN countries a ON a.id=w.attacker_country_id JOIN countries d ON d.id=w.defender_country_id WHERE w.id=$1 AND (a.owner_id=$2 OR d.owner_id=$2)`,[req.params.id,req.user.id]);
+  const q=await client.query(`SELECT w.*,a.name_fa AS attacker_name,d.name_fa AS defender_name,a.owner_id AS attacker_owner,d.owner_id AS defender_owner FROM game_wars w JOIN countries a ON a.id=w.attacker_country_id JOIN countries d ON d.id=w.defender_country_id WHERE w.id=$1`,[req.params.id]);
   if(!q.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'جنگ یا دسترسی شما پیدا نشد.'})}
-  const war=q.rows[0],myCountryId=Number(war.attacker_owner)===Number(req.user.id)?Number(war.attacker_country_id):Number(war.defender_country_id);
+  const war=q.rows[0];
+  await client.query("INSERT INTO war_front_participants(war_id,country_id,side) VALUES($1,$2,'attacker'),($1,$3,'defender') ON CONFLICT(war_id,country_id) DO NOTHING",[war.id]);
+  await client.query(`INSERT INTO war_front_participants(war_id,country_id,side)
+   SELECT $1,ally.id,$3 FROM diplomacy_treaties t JOIN countries ally ON ally.id=CASE WHEN t.proposer_country_id=$2 THEN t.target_country_id ELSE t.proposer_country_id END
+   WHERE t.treaty_type='alliance' AND t.status='accepted' AND (t.proposer_country_id=$2 OR t.target_country_id=$2) AND ally.owner_id IS NOT NULL AND ally.id<>$2 AND ally.id<>$4
+   ON CONFLICT(war_id,country_id) DO NOTHING`,[war.id,war.attacker_country_id,'attacker',war.defender_country_id]);
+  await client.query(`INSERT INTO war_front_participants(war_id,country_id,side)
+   SELECT $1,ally.id,$3 FROM diplomacy_treaties t JOIN countries ally ON ally.id=CASE WHEN t.proposer_country_id=$2 THEN t.target_country_id ELSE t.proposer_country_id END
+   WHERE t.treaty_type='alliance' AND t.status='accepted' AND (t.proposer_country_id=$2 OR t.target_country_id=$2) AND ally.owner_id IS NOT NULL AND ally.id<>$2 AND ally.id<>$4
+   ON CONFLICT(war_id,country_id) DO NOTHING`,[war.id,war.defender_country_id,'defender',war.attacker_country_id]);
+  const mine=await client.query('SELECT p.country_id FROM war_front_participants p JOIN countries c ON c.id=p.country_id WHERE p.war_id=$1 AND c.owner_id=$2 LIMIT 1',[war.id,req.user.id]);
+  if(!mine.rowCount){await client.query('ROLLBACK');return res.status(403).json({error:'فقط طرف‌های جنگ و متحدان دارای پیمان فعال می‌توانند وارد جبهه شوند.'})}
+  const myCountryId=Number(mine.rows[0].country_id);
   if(war.status==='active'){
    await client.query(`INSERT INTO war_front_objectives(war_id,objective_code,label,x,y,reward_credits,reward_resource,reward_amount) VALUES ($1,'north','شهرک شمالی',5,2,300,'food',250),($1,'central','مرکز صنعتی',5,5,500,'steel',150),($1,'south','بندر جنوبی',5,8,400,'fuel',200) ON CONFLICT(war_id,objective_code) DO NOTHING`,[war.id]);
-   await client.query(`INSERT INTO war_front_units(war_id,country_id,unit_type,branch,x,y,strength,combat_power) SELECT $1,u.country_id,u.unit_type,u.branch,CASE WHEN u.country_id=$2 THEN 2 ELSE 9 END,CASE u.branch WHEN 'land' THEN 2 WHEN 'air' THEN 4 WHEN 'naval' THEN 7 WHEN 'missile' THEN 9 ELSE 6 END,u.quantity,u.combat_power FROM country_military_units u WHERE u.country_id IN ($2,$3) AND u.quantity>0 ON CONFLICT(war_id,country_id,unit_type) DO NOTHING`,[war.id,war.attacker_country_id,war.defender_country_id]);
+   await client.query(`INSERT INTO war_front_units(war_id,country_id,unit_type,branch,x,y,strength,combat_power) SELECT $1,u.country_id,u.unit_type,u.branch,CASE WHEN p.side='attacker' THEN 2 ELSE 9 END,CASE u.branch WHEN 'land' THEN 2 WHEN 'air' THEN 4 WHEN 'naval' THEN 7 WHEN 'missile' THEN 9 ELSE 6 END,u.quantity,u.combat_power FROM country_military_units u JOIN war_front_participants p ON p.country_id=u.country_id AND p.war_id=$1 WHERE u.quantity>0 ON CONFLICT(war_id,country_id,unit_type) DO NOTHING`,[war.id,war.attacker_country_id,war.defender_country_id]);
   }
   const [units,objectives]=await Promise.all([client.query('SELECT id,country_id,unit_type,branch,x,y,strength,combat_power,updated_at FROM war_front_units WHERE war_id=$1 AND strength>0 ORDER BY country_id,branch,unit_type',[war.id]),client.query('SELECT id,objective_code,label,x,y,controller_country_id FROM war_front_objectives WHERE war_id=$1 ORDER BY y',[war.id])]);
-  await client.query('COMMIT');res.json({war:{id:war.id,status:war.status,attacker_country_id:war.attacker_country_id,defender_country_id:war.defender_country_id,attacker_name:war.attacker_name,defender_name:war.defender_name},my_country_id:myCountryId,units:units.rows,objectives:objectives.rows});
+  await client.query('COMMIT');res.json({war:{id:war.id,status:war.status,attacker_country_id:war.attacker_country_id,defender_country_id:war.defender_country_id,attacker_name:war.attacker_name,defender_name:war.defender_name},my_country_id:myCountryId,participants:(await client.query('SELECT p.country_id,p.side,c.name_fa,c.owner_id FROM war_front_participants p JOIN countries c ON c.id=p.country_id WHERE p.war_id=$1 ORDER BY p.side,p.country_id',[war.id])).rows,units:units.rows,objectives:objectives.rows});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
 app.post('/api/wars/:id/front/move',auth,asyncRoute(async(req,res)=>{
@@ -319,9 +341,9 @@ app.post('/api/wars/:id/front/move',auth,asyncRoute(async(req,res)=>{
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const q=await client.query(`SELECT u.*,w.status,w.attacker_country_id,w.defender_country_id,a.owner_id AS attacker_owner,d.owner_id AS defender_owner FROM war_front_units u JOIN game_wars w ON w.id=u.war_id JOIN countries a ON a.id=w.attacker_country_id JOIN countries d ON d.id=w.defender_country_id WHERE u.id=$1 AND u.war_id=$2 FOR UPDATE OF u,w`,[unitId,req.params.id]);
+  const q=await client.query(`SELECT u.*,w.status,w.attacker_country_id,w.defender_country_id,c.owner_id AS unit_owner,p.side AS front_side FROM war_front_units u JOIN game_wars w ON w.id=u.war_id JOIN war_front_participants p ON p.war_id=w.id AND p.country_id=u.country_id JOIN countries c ON c.id=u.country_id WHERE u.id=$1 AND u.war_id=$2 FOR UPDATE OF u,w`,[unitId,req.params.id]);
   if(!q.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'یگان در میدان پیدا نشد.'})}
-  const u=q.rows[0],mine=Number(u.attacker_owner)===Number(req.user.id)?Number(u.attacker_country_id):Number(u.defender_owner)===Number(req.user.id)?Number(u.defender_country_id):0;
+  const u=q.rows[0],mine=Number(u.unit_owner)===Number(req.user.id)?Number(u.country_id):0;
   if(!mine||Number(u.country_id)!==mine){await client.query('ROLLBACK');return res.status(403).json({error:'فقط می‌توانی یگان‌های کشور خودت را حرکت بدهی.'})}
   if(u.status!=='active'){await client.query('ROLLBACK');return res.status(409).json({error:'این جبهه دیگر فعال نیست.'})}
   if(Math.abs(Number(u.x)-x)+Math.abs(Number(u.y)-y)>2){await client.query('ROLLBACK');return res.status(400).json({error:'برد حرکت هر دستور حداکثر دو خانه است.'})}
@@ -337,11 +359,11 @@ app.post('/api/wars/:id/front/attack',auth,asyncRoute(async(req,res)=>{
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const q=await client.query(`SELECT u.*,w.status,w.attacker_country_id,w.defender_country_id,a.owner_id AS attacker_owner,d.owner_id AS defender_owner FROM war_front_units u JOIN game_wars w ON w.id=u.war_id JOIN countries a ON a.id=w.attacker_country_id JOIN countries d ON d.id=w.defender_country_id WHERE u.id IN ($1,$2) AND u.war_id=$3 FOR UPDATE OF u,w`,[unitId,targetId,req.params.id]);
+  const q=await client.query(`SELECT u.*,w.status,w.attacker_country_id,w.defender_country_id,c.owner_id AS unit_owner,p.side AS front_side FROM war_front_units u JOIN game_wars w ON w.id=u.war_id JOIN war_front_participants p ON p.war_id=w.id AND p.country_id=u.country_id JOIN countries c ON c.id=u.country_id WHERE u.id IN ($1,$2) AND u.war_id=$3 FOR UPDATE OF u,w`,[unitId,targetId,req.params.id]);
   const own=q.rows.find(v=>Number(v.id)===unitId),enemy=q.rows.find(v=>Number(v.id)===targetId);
   if(!own||!enemy){await client.query('ROLLBACK');return res.status(404).json({error:'یگان مهاجم یا هدف پیدا نشد.'})}
-  const mine=Number(own.attacker_owner)===Number(req.user.id)?Number(own.attacker_country_id):Number(own.defender_owner)===Number(req.user.id)?Number(own.defender_country_id):0;
-  if(!mine||Number(own.country_id)!==mine||Number(enemy.country_id)===mine){await client.query('ROLLBACK');return res.status(403).json({error:'برای حمله باید یگان خودت و یگان دشمن را انتخاب کنی.'})}
+  const mine=Number(own.unit_owner)===Number(req.user.id)?Number(own.country_id):0;
+  if(!mine||own.front_side===enemy.front_side){await client.query('ROLLBACK');return res.status(403).json({error:'برای حمله باید یگان خودت و یگان دشمن را انتخاب کنی.'})}
   if(own.status!=='active'||enemy.status!=='active'){await client.query('ROLLBACK');return res.status(409).json({error:'جنگ فعال نیست.'})}
   if(Math.abs(Number(own.x)-Number(enemy.x))+Math.abs(Number(own.y)-Number(enemy.y))>1){await client.query('ROLLBACK');return res.status(400).json({error:'حمله فقط به خانه مجاور امکان‌پذیر است.'})}
   const damage=Math.max(1,Math.floor(Number(own.combat_power)/25)),remaining=Math.max(0,Number(enemy.strength)-damage);
