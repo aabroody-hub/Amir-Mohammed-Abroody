@@ -7,6 +7,8 @@ A Persian-first, mobile-friendly browser strategy game (PWA) with a Node.js/Expr
 - Persian RTL responsive interface and installable PWA shell
 - 30 seeded countries stored in PostgreSQL
 - Registration/login with bcrypt password hashing and 7-day JWT sessions
+- Permanent single-owner admin claim stored in PostgreSQL; subsequent users cannot become admin even if they know the bootstrap key
+- Phone-based one-time login codes: admin-only dashboard display, 10-minute expiry, five-attempt limit, single-use verification
 - First-account administrator bootstrap using a private environment variable
 - One country per player, enforced transactionally
 - Shared world status: waiting, running, paused; the world can start after at least **2 countries** are claimed
@@ -32,7 +34,7 @@ Requirements: Node.js 20+ and PostgreSQL.
 5. Apply `server/schema.sql` once to a fresh database.
 6. Run `npm start` from the `server/` directory.
 
-The first registered account must provide the bootstrap key and becomes the administrator. Later accounts are regular players. Never commit real secrets or send them in chat.
+The first account must provide the private `ADMIN_BOOTSTRAP_KEY` and a phone number; it permanently claims the single administrator slot in PostgreSQL. Later accounts cannot become administrators even if they know that key. Phone login requests create six-digit codes visible only in the administrator dashboard; codes expire after 10 minutes and are invalidated after use or five failed attempts. The admin manually relays the code to the player. This is not SMS delivery. Never commit secrets.
 
 ## Validation
 
