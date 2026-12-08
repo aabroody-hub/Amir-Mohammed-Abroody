@@ -16,6 +16,8 @@ const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.P
 async function ensureAuthSchema(){
  await pool.query(`
   ALTER TABLE players ADD COLUMN IF NOT EXISTS phone varchar(20);
+  ALTER TABLE players ADD COLUMN IF NOT EXISTS is_banned boolean NOT NULL DEFAULT false;
+  ALTER TABLE world_state ADD COLUMN IF NOT EXISTS turn_interval_minutes smallint NOT NULL DEFAULT 60 CHECK(turn_interval_minutes BETWEEN 5 AND 240);
   ALTER TABLE world_state ADD COLUMN IF NOT EXISTS resume_on_server_start boolean NOT NULL DEFAULT false;
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS steel bigint NOT NULL DEFAULT 0 CHECK(steel>=0);
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS machinery bigint NOT NULL DEFAULT 0 CHECK(machinery>=0);
@@ -60,7 +62,10 @@ app.use(cors({origin:process.env.ALLOWED_ORIGIN?process.env.ALLOWED_ORIGIN.split
 app.use(express.json({limit:'2mb'}));
 app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false}));
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
-function auth(req,res,next){const h=req.headers.authorization||'';const token=h.startsWith('Bearer ')?h.slice(7):'';try{req.user=jwt.verify(token,JWT_SECRET);next()}catch{res.status(401).json({error:'برای ادامه وارد حساب شو.'})}}
+async function auth(req,res,next){
+ const h=req.headers.authorization||'',token=h.startsWith('Bearer ')?h.slice(7):'';
+ try{req.user=jwt.verify(token,JWT_SECRET);const q=await pool.query('SELECT is_banned FROM players WHERE id=$1',[req.user.id]);if(!q.rowCount)return res.status(401).json({error:'حساب پیدا نشد.'});if(q.rows[0].is_banned)return res.status(403).json({error:'دسترسی این حساب توسط مدیر مسدود شده است.'});next()}catch(e){if(e.name==='JsonWebTokenError'||e.name==='TokenExpiredError')return res.status(401).json({error:'برای ادامه وارد حساب شو.'});next(e)}
+}
 async function admin(req,res,next){
  if(req.user?.role!=='admin')return res.status(403).json({error:'دسترسی مدیر لازم است.'});
  try{const q=await pool.query('SELECT player_id FROM admin_owner WHERE id=1');if(!q.rowCount||String(q.rows[0].player_id)!==String(req.user.id))return res.status(403).json({error:'فقط مدیر اصلی ثبت‌شده اجازه دسترسی دارد.'});next()}catch(e){next(e)}
@@ -113,7 +118,8 @@ app.post('/api/auth/verify-code',asyncRoute(async(req,res)=>{
    await client.query('UPDATE phone_login_codes SET attempts=$2,used_at=CASE WHEN $2>=5 THEN now() ELSE used_at END WHERE id=$1',[row.id,attempts]);
    await client.query('COMMIT');return res.status(401).json({error:attempts>=5?'تعداد تلاش مجاز تمام شد؛ کد تازه درخواست کن.':'کد ورود اشتباه است.'});
   }
-  let p=(await client.query('SELECT id,username,role,display_name,phone,avatar_url FROM players WHERE phone=$1 FOR UPDATE',[phone])).rows[0];
+  let p=(await client.query('SELECT id,username,role,display_name,phone,avatar_url,is_banned FROM players WHERE phone=$1 FOR UPDATE',[phone])).rows[0];
+  if(p?.is_banned){await client.query('ROLLBACK');return res.status(403).json({error:'دسترسی این حساب توسط مدیر مسدود شده است.'})}
   if(!p){
    const username='p'+phone.replace(/\D/g,'').slice(-18),randomPassword=crypto.randomBytes(32).toString('hex'),passwordHash=await bcrypt.hash(randomPassword,12);
    const created=await client.query("INSERT INTO players(username,password_hash,role,display_name,phone) VALUES($1,$2,'player',$3,$4) RETURNING id,username,role,display_name,phone,avatar_url",[username,passwordHash,row.display_name||'فرمانده',phone]);
@@ -126,8 +132,8 @@ app.post('/api/auth/verify-code',asyncRoute(async(req,res)=>{
 }));
 app.post('/api/auth/login',asyncRoute(async(req,res)=>{
  const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||'');
- const q=await pool.query('SELECT id,username,password_hash,role,display_name,avatar_url FROM players WHERE username=$1',[username]);
- if(!q.rowCount||!await bcrypt.compare(password,q.rows[0].password_hash))return res.status(401).json({error:'نام کاربری یا رمز عبور اشتباه است.'});
+ const q=await pool.query('SELECT id,username,password_hash,role,display_name,avatar_url,is_banned FROM players WHERE username=$1',[username]);
+ if(!q.rowCount||!await bcrypt.compare(password,q.rows[0].password_hash))return res.status(401).json({error:'نام کاربری یا رمز عبور اشتباه است.'});if(q.rows[0].is_banned)return res.status(403).json({error:'دسترسی این حساب توسط مدیر مسدود شده است.'});
  const p=q.rows[0];await pool.query('UPDATE players SET last_seen_at=now() WHERE id=$1',[p.id]);delete p.password_hash;
  res.json({token:tokenFor(p),player:p});
 }));
@@ -172,7 +178,7 @@ app.post('/api/diplomacy/propose',auth,asyncRoute(async(req,res)=>{
 app.get('/api/diplomacy',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT t.*,a.name_fa AS proposer_name,b.name_fa AS target_name FROM diplomacy_treaties t JOIN countries a ON a.id=t.proposer_country_id JOIN countries b ON b.id=t.target_country_id WHERE a.owner_id=$1 OR b.owner_id=$1 ORDER BY t.created_at DESC LIMIT 100',[req.user.id]);res.json({treaties:q.rows})}));
 app.post('/api/diplomacy/:id/respond',auth,asyncRoute(async(req,res)=>{
  const status=req.body.status;if(!['accepted','rejected'].includes(status))return res.status(400).json({error:'پاسخ نامعتبر است.'});
- const q=await pool.query("UPDATE diplomacy_treaties t SET status=$1,updated_at=now() FROM countries c WHERE t.id=$2 AND c.id=t.target_country_id AND c.owner_id=$3 AND t.status='pending' RETURNING t.*",[status,req.params.id,req.user.id]);if(!q.rowCount)return res.status(404).json({error:'پیشنهاد در انتظار برای کشور شما پیدا نشد.'});res.json({treaty:q.rows[0]});
+ const q=await pool.query("UPDATE diplomacy_treaties t SET status=$1,updated_at=now() FROM countries c WHERE t.id=$2 AND c.id=t.target_country_id AND c.owner_id=$3 AND t.status='pending' RETURNING t.*",[status,req.params.id,req.user.id]);if(!q.rowCount)return res.status(404).json({error:'پیشنهاد در انتظار برای کشور شما پیدا نشد.'});if(status==='accepted'&&q.rows[0].treaty_type==='peace'){await pool.query("UPDATE game_wars SET status='ended',winner_country_id=NULL,ended_at=now(),updated_at=now() WHERE status='active' AND ((attacker_country_id=$1 AND defender_country_id=$2) OR (attacker_country_id=$2 AND defender_country_id=$1))",[q.rows[0].proposer_country_id,q.rows[0].target_country_id])}res.json({treaty:q.rows[0]});
 }));
 app.get('/api/wars',auth,asyncRoute(async(req,res)=>{
  const q=await pool.query(`
@@ -196,8 +202,8 @@ app.post('/api/wars/declare',auth,asyncRoute(async(req,res)=>{
   if(attacker===target){await client.query('ROLLBACK');return res.status(400).json({error:'نمی‌توانی به کشور خودت اعلان جنگ کنی.'})}
   const defender=await client.query('SELECT id FROM countries WHERE id=$1 AND owner_id IS NOT NULL FOR UPDATE',[target]);
   if(!defender.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'کشور مقصد هنوز بازیکن ندارد.'})}
-  const pact=await client.query("SELECT id FROM diplomacy_treaties WHERE treaty_type='non_aggression' AND status='accepted' AND ((proposer_country_id=$1 AND target_country_id=$2) OR (proposer_country_id=$2 AND target_country_id=$1)) LIMIT 1",[attacker,target]);
-  if(pact.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'میان دو کشور پیمان عدم تعرض برقرار است.'})}
+  const pact=await client.query("SELECT id FROM diplomacy_treaties WHERE treaty_type IN ('non_aggression','alliance') AND status='accepted' AND ((proposer_country_id=$1 AND target_country_id=$2) OR (proposer_country_id=$2 AND target_country_id=$1)) LIMIT 1",[attacker,target]);
+  if(pact.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'میان دو کشور پیمان عدم تعرض یا ائتلاف برقرار است.'})}
   const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[attacker]);
   if(Number(funds.rows[0]?.treasury||0)<2000){await client.query('ROLLBACK');return res.status(400).json({error:'برای اعلان جنگ حداقل ۲۰۰۰ اعتبار لازم است.'})}
   await client.query('UPDATE country_economy SET treasury=treasury-2000,updated_at=now() WHERE country_id=$1',[attacker]);
@@ -267,7 +273,77 @@ app.post('/api/admin/login-codes/:id/revoke',auth,admin,asyncRoute(async(req,res
  const q=await pool.query("UPDATE phone_login_codes SET used_at=now() WHERE id=$1 AND used_at IS NULL RETURNING id",[req.params.id]);
  if(!q.rowCount)return res.status(404).json({error:'درخواست فعال پیدا نشد.'});res.json({ok:true});
 }));
-app.get('/api/admin/overview',auth,admin,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT (SELECT count(*)::int FROM players) players,(SELECT count(*)::int FROM countries WHERE owner_id IS NOT NULL) claimed,(SELECT status FROM world_state WHERE id=1) world_status");res.json(q.rows[0])}));
+app.get('/api/admin/players',auth,admin,asyncRoute(async(req,res)=>{
+ const q=await pool.query(`
+  SELECT p.id,p.username,p.display_name,p.phone,p.role,p.is_banned,p.created_at,p.last_seen_at,c.id AS country_id,c.name_fa AS country_name
+  FROM players p LEFT JOIN countries c ON c.owner_id=p.id ORDER BY p.created_at DESC LIMIT 200
+ `);
+ res.json({players:q.rows});
+}));
+app.put('/api/admin/players/:id/ban',auth,admin,asyncRoute(async(req,res)=>{
+ const banned=req.body.banned;
+ if(typeof banned!=='boolean')return res.status(400).json({error:'وضعیت مسدودسازی معتبر نیست.'});
+ if(String(req.params.id)===String(req.user.id))return res.status(400).json({error:'مدیر اصلی نمی‌تواند حساب خودش را مسدود کند.'});
+ const q=await pool.query("UPDATE players SET is_banned=$1 WHERE id=$2 AND role='player' RETURNING id,username,is_banned",[banned,req.params.id]);
+ if(!q.rowCount)return res.status(404).json({error:'بازیکن عادی پیدا نشد.'});
+ res.json({player:q.rows[0]});
+}));
+app.get('/api/admin/countries',auth,admin,asyncRoute(async(req,res)=>{
+ const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,c.owner_id,p.display_name AS owner_name,e.treasury,e.food,e.energy,e.fuel,e.raw_materials,e.steel,e.machinery,e.electronics,e.consumer_goods,e.medicine FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN country_economy e ON e.country_id=c.id ORDER BY c.id');
+ res.json({countries:q.rows});
+}));
+app.put('/api/admin/countries/:id/resources',auth,admin,asyncRoute(async(req,res)=>{
+ const resource=String(req.body.resource||''),mode=req.body.mode==='add'?'add':'set',amount=Number(req.body.amount);
+ const allowed=['treasury','food','energy','fuel','raw_materials','steel','machinery','electronics','consumer_goods','medicine'];
+ if(!allowed.includes(resource)||!Number.isSafeInteger(amount)||amount<0||amount>1000000000000)return res.status(400).json({error:'منبع یا مقدار واردشده معتبر نیست.'});
+ const q=await pool.query("UPDATE country_economy SET "+resource+"=CASE WHEN $2='add' THEN "+resource+"+$3 ELSE $3 END,updated_at=now() WHERE country_id=$1 RETURNING country_id,"+resource+" AS value",[req.params.id,mode,amount]);
+ if(!q.rowCount)return res.status(404).json({error:'کشور پیدا نشد.'});res.json({economy:q.rows[0]});
+}));
+app.put('/api/admin/countries/:id/owner',auth,admin,asyncRoute(async(req,res)=>{
+ const ownerId=req.body.player_id===null||Number(req.body.player_id)===0?null:Number(req.body.player_id);
+ if(ownerId!==null&&(!Number.isInteger(ownerId)||ownerId<1))return res.status(400).json({error:'شناسه بازیکن معتبر نیست.'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const country=await client.query('SELECT id FROM countries WHERE id=$1 FOR UPDATE',[req.params.id]);
+  if(!country.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'کشور پیدا نشد.'})}
+  if(ownerId!==null){
+   const player=await client.query('SELECT id FROM players WHERE id=$1 AND is_banned=false FOR UPDATE',[ownerId]);
+   if(!player.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'بازیکن فعال پیدا نشد.'})}
+   const existing=await client.query('SELECT id FROM countries WHERE owner_id=$1 AND id<>$2',[ownerId,req.params.id]);
+   if(existing.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'این بازیکن هم‌اکنون مالک کشور دیگری است.'})}
+  }
+  const q=await client.query('UPDATE countries SET owner_id=$1,claimed_at=CASE WHEN $1 IS NULL THEN NULL ELSE COALESCE(claimed_at,now()) END WHERE id=$2 RETURNING id,name_fa,owner_id',[ownerId,req.params.id]);
+  if(ownerId!==null){await client.query('INSERT INTO country_economy(country_id) VALUES($1) ON CONFLICT DO NOTHING',[req.params.id]);await client.query('INSERT INTO country_military(country_id) VALUES($1) ON CONFLICT DO NOTHING',[req.params.id])}
+  await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('admin_country_owner_changed',$1,$2,jsonb_build_object('new_owner_id',$3))",[req.params.id,req.user.id,ownerId]);
+  await client.query('COMMIT');res.json({country:q.rows[0]});
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}));
+app.get('/api/admin/messages',auth,admin,asyncRoute(async(req,res)=>{
+ const q=await pool.query('SELECT m.id,m.body,m.channel,m.created_at,p.display_name,p.username,c.name_fa AS country_name FROM game_messages m JOIN players p ON p.id=m.player_id LEFT JOIN countries c ON c.id=m.country_id ORDER BY m.id DESC LIMIT 100');
+ res.json({messages:q.rows});
+}));
+app.delete('/api/admin/messages/:id',auth,admin,asyncRoute(async(req,res)=>{
+ const q=await pool.query('DELETE FROM game_messages WHERE id=$1 RETURNING id',[req.params.id]);
+ if(!q.rowCount)return res.status(404).json({error:'پیام پیدا نشد.'});res.json({ok:true});
+}));
+app.post('/api/admin/events',auth,admin,asyncRoute(async(req,res)=>{
+ const title=String(req.body.title||'').trim().slice(0,100),body=String(req.body.body||'').trim().slice(0,1000);
+ if(title.length<2||body.length<2)return res.status(400).json({error:'عنوان و متن اعلان را کامل وارد کن.'});
+ const q=await pool.query("INSERT INTO game_events(event_type,actor_player_id,payload) VALUES('admin_announcement',$1,jsonb_build_object('title',$2,'body',$3)) RETURNING id,created_at",[req.user.id,title,body]);
+ res.status(201).json({event:q.rows[0]});
+}));
+app.put('/api/admin/settings',auth,admin,asyncRoute(async(req,res)=>{
+ const interval=Number(req.body.turn_interval_minutes);
+ if(!Number.isInteger(interval)||interval<5||interval>240)return res.status(400).json({error:'فاصله نوبت باید بین ۵ تا ۲۴۰ دقیقه باشد.'});
+ const q=await pool.query("UPDATE world_state SET turn_interval_minutes=$1,last_tick_at=CASE WHEN status='running' THEN now() ELSE last_tick_at END,updated_at=now() WHERE id=1 RETURNING turn_interval_minutes",[interval]);
+ res.json({settings:q.rows[0]});
+}));
+app.post('/api/admin/wars/:id/end',auth,admin,asyncRoute(async(req,res)=>{
+ const q=await pool.query("UPDATE game_wars SET status='ended',winner_country_id=NULL,ended_at=now(),updated_at=now() WHERE id=$1 AND status IN ('pending','active') RETURNING id,status",[req.params.id]);
+ if(!q.rowCount)return res.status(404).json({error:'جنگ باز پیدا نشد.'});res.json({war:q.rows[0]});
+}));
+app.get('/api/admin/overview',auth,admin,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT (SELECT count(*)::int FROM players) players,(SELECT count(*)::int FROM countries WHERE owner_id IS NOT NULL) claimed,(SELECT status FROM world_state WHERE id=1) world_status,(SELECT count(*)::int FROM players WHERE is_banned) banned_players,(SELECT count(*)::int FROM phone_login_codes WHERE used_at IS NULL AND expires_at>now()) pending_codes,(SELECT count(*)::int FROM game_wars WHERE status='active') active_wars,(SELECT turn_interval_minutes FROM world_state WHERE id=1) turn_interval_minutes");res.json(q.rows[0])}));
 app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=req.body.status;if(!['waiting','running','paused'].includes(status))return res.status(400).json({error:'وضعیت جهان نامعتبر است.'});if(status==='running'){const n=await pool.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');if(n.rows[0].n<2)return res.status(409).json({error:'برای آغاز جهان حداقل ۲ کشور باید انتخاب شده باشد.'})}const q=await pool.query('UPDATE world_state SET status=$1,last_tick_at=CASE WHEN $1=\'running\' THEN now() ELSE last_tick_at END,resume_on_server_start=false,updated_at=now() WHERE id=1 RETURNING *',[status]);res.json({world:q.rows[0]})}));
 
 app.get('/api/trade/offers',auth,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT o.id,o.resource_type,o.quantity,o.unit_price,o.status,o.created_at,c.name_fa AS seller_country FROM trade_offers o JOIN countries c ON c.id=o.seller_country_id WHERE o.status='open' ORDER BY o.created_at DESC LIMIT 100");res.json({offers:q.rows})}));
@@ -283,7 +359,7 @@ app.post('/api/trade/offers',auth,asyncRoute(async(req,res)=>{
 app.post('/api/trade/offers/:id/buy',auth,asyncRoute(async(req,res)=>{
  const client=await pool.connect();try{await client.query('BEGIN');const offer=await client.query("SELECT * FROM trade_offers WHERE id=$1 AND status='open' FOR UPDATE",[req.params.id]);if(!offer.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'این پیشنهاد دیگر در دسترس نیست.'})}
  const o=offer.rows[0],buyer=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!buyer.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'})}
- const buyerId=buyer.rows[0].id;if(buyerId===o.seller_country_id){await client.query('ROLLBACK');return res.status(400).json({error:'نمی‌توانی پیشنهاد کشور خودت را بخری.'})}
+ const buyerId=buyer.rows[0].id;if(buyerId===o.seller_country_id){await client.query('ROLLBACK');return res.status(400).json({error:'نمی‌توانی پیشنهاد کشور خودت را بخری.'})}const sanction=await client.query("SELECT id FROM diplomacy_treaties WHERE treaty_type='sanction' AND status='accepted' AND ((proposer_country_id=$1 AND target_country_id=$2) OR (proposer_country_id=$2 AND target_country_id=$1)) LIMIT 1",[buyerId,o.seller_country_id]);if(sanction.rowCount){await client.query('ROLLBACK');return res.status(403).json({error:'میان دو کشور تحریم تجاری فعال است.'})}
  const total=Number(o.quantity)*Number(o.unit_price);if(!Number.isSafeInteger(total)){await client.query('ROLLBACK');return res.status(400).json({error:'ارزش معامله بیش از حد مجاز است.'})}
  const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[buyerId]);if(!funds.rowCount||Number(funds.rows[0].treasury)<total){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه برای این معامله کافی نیست.'})}
  const resource=o.resource_type;
@@ -306,7 +382,7 @@ async function runEconomicTick(){
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const w=await client.query('SELECT status,start_at,last_tick_at,resume_on_server_start FROM world_state WHERE id=1 FOR UPDATE');
+  const w=await client.query('SELECT status,start_at,last_tick_at,resume_on_server_start,turn_interval_minutes FROM world_state WHERE id=1 FOR UPDATE');
   if(!w.rowCount){await client.query('ROLLBACK');return {ran:false,reason:'missing_world'};}
   let world=w.rows[0];
   if(world.status==='waiting'&&world.start_at&&new Date(world.start_at)<=new Date()){
@@ -317,7 +393,7 @@ async function runEconomicTick(){
    }
   }
   if(world.status!=='running'){await client.query('ROLLBACK');return {ran:false,reason:'not_running'};}
-  if(world.last_tick_at&&Date.now()-new Date(world.last_tick_at).getTime()<3600000){await client.query('ROLLBACK');return {ran:false,reason:'cooldown'};}
+  if(world.last_tick_at&&Date.now()-new Date(world.last_tick_at).getTime()<Number(world.turn_interval_minutes||60)*60000){await client.query('ROLLBACK');return {ran:false,reason:'cooldown'};}
   await client.query(`
    UPDATE country_economy e SET
     raw_materials=e.raw_materials+COALESCE((SELECT b.level*25 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='mine'),0),
