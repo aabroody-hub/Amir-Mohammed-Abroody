@@ -22,9 +22,9 @@ const valuesDir=path.join(root,'values');
 await fs.mkdir(valuesDir,{recursive:true});
 const colors=path.join(valuesDir,'colors.xml');
 let colorXml='';
-try{colorXml=await fs.readFile(colors,'utf8')}catch{colorXml='<?xml version="1.0" encoding="utf-8"?>\\n<resources>\\n</resources>\\n'}
+try{colorXml=await fs.readFile(colors,'utf8')}catch{colorXml='<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'}
 if(/<color name="ic_launcher_background">/.test(colorXml)) colorXml=colorXml.replace(/<color name="ic_launcher_background">[\\s\\S]*?<\\/color>/,'<color name="ic_launcher_background">#0B1725</color>');
-else colorXml=colorXml.replace('</resources>','  <color name="ic_launcher_background">#0B1725</color>\\n</resources>');
+else colorXml=colorXml.replace('</resources>','  <color name="ic_launcher_background">#0B1725</color>\n</resources>');
 await fs.writeFile(colors,colorXml);
 const strings=path.join(valuesDir,'strings.xml');
 try{
