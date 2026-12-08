@@ -63,6 +63,8 @@ async function ensureAuthSchema(){
   CREATE TABLE IF NOT EXISTS country_military_units(country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,unit_type varchar(24) NOT NULL,branch varchar(12) NOT NULL CHECK(branch IN ('land','air','naval','missile','defense')),quantity bigint NOT NULL DEFAULT 0 CHECK(quantity>=0),maintenance_per_turn bigint NOT NULL DEFAULT 0 CHECK(maintenance_per_turn>=0),combat_power integer NOT NULL DEFAULT 1 CHECK(combat_power>0),updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(country_id,unit_type));
   CREATE TABLE IF NOT EXISTS country_bulletins(id bigserial PRIMARY KEY,country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,author_player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,category varchar(20) NOT NULL DEFAULT 'tip' CHECK(category IN ('tip','announcement','trade','diplomacy','security')),title varchar(100) NOT NULL,body varchar(1000) NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
   CREATE INDEX IF NOT EXISTS country_bulletins_created_idx ON country_bulletins(created_at DESC);
+  CREATE TABLE IF NOT EXISTS country_statements(country_id smallint PRIMARY KEY REFERENCES countries(id) ON DELETE CASCADE,author_player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,title varchar(120) NOT NULL,body varchar(2000) NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
+  CREATE INDEX IF NOT EXISTS country_statements_updated_idx ON country_statements(updated_at DESC);
   ALTER TABLE country_buildings DROP CONSTRAINT IF EXISTS country_buildings_building_type_check;
   ALTER TABLE country_buildings ADD CONSTRAINT country_buildings_building_type_check CHECK(building_type IN ('factory','farm','power_plant','mine','research_lab','oil_well','steelworks','electronics_factory','consumer_factory','chemical_plant'));
   ALTER TABLE trade_offers DROP CONSTRAINT IF EXISTS trade_offers_resource_type_check;
@@ -422,6 +424,20 @@ app.post('/api/wars/:id/engage',auth,asyncRoute(async(req,res)=>{
   }
   await client.query('COMMIT');res.json({war:result,score,round_complete:roundComplete});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}));
+app.get('/api/statements',asyncRoute(async(req,res)=>{
+ const q=await pool.query(`SELECT s.country_id,s.title,s.body,s.updated_at,c.name_fa AS country_name,p.display_name FROM country_statements s JOIN countries c ON c.id=s.country_id JOIN players p ON p.id=s.author_player_id ORDER BY s.updated_at DESC`);
+ res.json({statements:q.rows});
+}));
+app.put('/api/statements',auth,asyncRoute(async(req,res)=>{
+ const title=String(req.body.title||'').trim().slice(0,120),body=String(req.body.body||'').trim();
+ if(title.length<3||body.length<10||body.length>2000)return res.status(400).json({error:'عنوان باید حداقل ۳ و متن بیانیه بین ۱۰ تا ۲۰۰۰ نویسه باشد.'});
+ const country=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);
+ if(!country.rowCount)return res.status(409).json({error:'برای انتشار بیانیه ابتدا باید کشور خود را انتخاب کنی.'});
+ const q=await pool.query(`INSERT INTO country_statements(country_id,author_player_id,title,body) VALUES($1,$2,$3,$4)
+ ON CONFLICT(country_id) DO UPDATE SET author_player_id=EXCLUDED.author_player_id,title=EXCLUDED.title,body=EXCLUDED.body,updated_at=now()
+ RETURNING country_id,title,body,updated_at`,[country.rows[0].id,req.user.id,title,body]);
+ res.status(200).json({statement:q.rows[0]});
 }));
 app.get('/api/bulletins',asyncRoute(async(req,res)=>{
  const q=await pool.query(`SELECT b.id,b.category,b.title,b.body,b.created_at,c.name_fa AS country_name,p.display_name FROM country_bulletins b JOIN countries c ON c.id=b.country_id JOIN players p ON p.id=b.author_player_id ORDER BY b.created_at DESC LIMIT 60`);
