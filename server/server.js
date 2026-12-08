@@ -18,6 +18,30 @@ async function ensureAuthSchema(){
  await pool.query(`
   ALTER TABLE players ADD COLUMN IF NOT EXISTS phone varchar(20);
   ALTER TABLE players ADD COLUMN IF NOT EXISTS is_banned boolean NOT NULL DEFAULT false;
+  ALTER TABLE world_state ADD COLUMN IF NOT EXISTS season_started_at timestamptz;
+  ALTER TABLE world_state ADD COLUMN IF NOT EXISTS season_ends_at timestamptz;
+  ALTER TABLE world_state ADD COLUMN IF NOT EXISTS season_finished_at timestamptz;
+  CREATE TABLE IF NOT EXISTS daily_rankings(
+   season_day smallint NOT NULL CHECK(season_day BETWEEN 1 AND 30),
+   ranking_date date NOT NULL,
+   country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,
+   player_id bigint NOT NULL,
+   country_name text NOT NULL,
+   display_name text NOT NULL,
+   economy_score numeric NOT NULL,
+   military_score numeric NOT NULL,
+   global_score numeric NOT NULL,
+   economy_rank smallint NOT NULL,
+   military_rank smallint NOT NULL,
+   global_rank smallint NOT NULL,
+   economy_points smallint NOT NULL DEFAULT 0,
+   military_points smallint NOT NULL DEFAULT 0,
+   global_points smallint NOT NULL DEFAULT 0,
+   total_points smallint NOT NULL DEFAULT 0,
+   created_at timestamptz NOT NULL DEFAULT now(),
+   PRIMARY KEY(season_day,country_id)
+  );
+  CREATE INDEX IF NOT EXISTS daily_rankings_player_idx ON daily_rankings(player_id,season_day);
   ALTER TABLE world_state ADD COLUMN IF NOT EXISTS turn_interval_minutes smallint NOT NULL DEFAULT 60 CHECK(turn_interval_minutes BETWEEN 5 AND 240);
   ALTER TABLE world_state ADD COLUMN IF NOT EXISTS resume_on_server_start boolean NOT NULL DEFAULT false;
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS steel bigint NOT NULL DEFAULT 0 CHECK(steel>=0);
@@ -64,7 +88,7 @@ async function ensureAuthSchema(){
  `);
 }
 async function resumeWorldAfterBoot(){
- await pool.query("UPDATE world_state SET status=CASE WHEN resume_on_server_start THEN 'running' ELSE status END,last_tick_at=CASE WHEN status='running' OR resume_on_server_start THEN now() ELSE last_tick_at END,resume_on_server_start=false,updated_at=now() WHERE id=1");
+ await pool.query("UPDATE world_state SET status=CASE WHEN resume_on_server_start THEN 'running' ELSE status END,season_started_at=CASE WHEN resume_on_server_start THEN COALESCE(season_started_at,now()) ELSE season_started_at END,season_ends_at=CASE WHEN resume_on_server_start THEN COALESCE(season_ends_at,now()+interval '30 days') ELSE season_ends_at END,last_tick_at=CASE WHEN status='running' OR resume_on_server_start THEN now() ELSE last_tick_at END,resume_on_server_start=false,updated_at=now() WHERE id=1");
 }
 function normalizePhone(value){
  const phone=String(value||'').replace(/[\s().-]/g,'');
@@ -154,8 +178,8 @@ app.post('/api/auth/login',asyncRoute(async(req,res)=>{
 }));
 app.get('/api/auth/me',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT id,username,role,display_name,avatar_url,created_at FROM players WHERE id=$1',[req.user.id]);if(!q.rowCount)return res.status(401).json({error:'حساب پیدا نشد.'});res.json({player:q.rows[0]})}));
 app.get('/api/world',asyncRoute(async(req,res)=>{
- let [w,c]=await Promise.all([pool.query('SELECT id,status,start_at,updated_at FROM world_state WHERE id=1'),pool.query('SELECT count(*)::int AS total,count(owner_id)::int AS claimed FROM countries')]);
- if(w.rows[0]?.status==='waiting'&&w.rows[0].start_at&&new Date(w.rows[0].start_at)<=new Date()&&c.rows[0].claimed>=10){const started=await pool.query("UPDATE world_state SET status='running',last_tick_at=now(),updated_at=now() WHERE id=1 AND status='waiting' AND start_at<=now() RETURNING id,status,start_at,updated_at");if(started.rowCount)w={rows:started.rows}}
+ let [w,c]=await Promise.all([pool.query('SELECT id,status,start_at,updated_at,season_started_at,season_ends_at,season_finished_at FROM world_state WHERE id=1'),pool.query('SELECT count(*)::int AS total,count(owner_id)::int AS claimed FROM countries')]);
+ if(w.rows[0]?.status==='waiting'&&w.rows[0].start_at&&new Date(w.rows[0].start_at)<=new Date()&&c.rows[0].claimed>=10){const started=await pool.query("UPDATE world_state SET status='running',season_started_at=COALESCE(season_started_at,now()),season_ends_at=COALESCE(season_ends_at,now()+interval '30 days'),last_tick_at=now(),updated_at=now() WHERE id=1 AND status='waiting' AND start_at<=now() RETURNING id,status,start_at,updated_at,season_started_at,season_ends_at,season_finished_at");if(started.rowCount)w={rows:started.rows}}
  res.json({world:w.rows[0]||{status:'waiting'},countries:c.rows[0]});
 }));
 app.get('/api/countries',asyncRoute(async(req,res)=>{
@@ -401,7 +425,7 @@ app.post('/api/admin/wars/:id/end',auth,admin,asyncRoute(async(req,res)=>{
  if(!q.rowCount)return res.status(404).json({error:'جنگ باز پیدا نشد.'});res.json({war:q.rows[0]});
 }));
 app.get('/api/admin/overview',auth,admin,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT (SELECT count(*)::int FROM players) players,(SELECT count(*)::int FROM countries WHERE owner_id IS NOT NULL) claimed,(SELECT status FROM world_state WHERE id=1) world_status,(SELECT count(*)::int FROM players WHERE is_banned) banned_players,(SELECT count(*)::int FROM phone_login_codes WHERE used_at IS NULL AND expires_at>now()) pending_codes,(SELECT count(*)::int FROM game_wars WHERE status='active') active_wars,(SELECT turn_interval_minutes FROM world_state WHERE id=1) turn_interval_minutes");res.json(q.rows[0])}));
-app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=req.body.status;if(!['waiting','running','paused'].includes(status))return res.status(400).json({error:'وضعیت جهان نامعتبر است.'});if(status==='running'){const n=await pool.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');if(n.rows[0].n<10)return res.status(409).json({error:'برای آغاز جهان حداقل ۱۰ کشور باید انتخاب شده باشد.'})}const q=await pool.query('UPDATE world_state SET status=$1,last_tick_at=CASE WHEN $1=\'running\' THEN now() ELSE last_tick_at END,resume_on_server_start=false,updated_at=now() WHERE id=1 RETURNING *',[status]);res.json({world:q.rows[0]})}));
+app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=req.body.status;if(!['waiting','running','paused'].includes(status))return res.status(400).json({error:'وضعیت جهان نامعتبر است.'});if(status==='running'){const n=await pool.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');if(n.rows[0].n<10)return res.status(409).json({error:'برای آغاز جهان حداقل ۱۰ کشور باید انتخاب شده باشد.'})}const q=await pool.query("UPDATE world_state SET status=$1,last_tick_at=CASE WHEN $1='running' THEN now() ELSE last_tick_at END,season_started_at=CASE WHEN $1='running' THEN COALESCE(season_started_at,now()) ELSE season_started_at END,season_ends_at=CASE WHEN $1='running' THEN COALESCE(season_ends_at,now()+interval '30 days') ELSE season_ends_at END,resume_on_server_start=false,updated_at=now() WHERE id=1 RETURNING *",[status]);res.json({world:q.rows[0]})}));
 
 app.get('/api/trade/offers',auth,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT o.id,o.resource_type,o.quantity,o.unit_price,o.status,o.created_at,c.name_fa AS seller_country FROM trade_offers o JOIN countries c ON c.id=o.seller_country_id WHERE o.status='open' ORDER BY o.created_at DESC LIMIT 100");res.json({offers:q.rows})}));
 app.post('/api/trade/offers',auth,asyncRoute(async(req,res)=>{
@@ -445,7 +469,7 @@ async function runEconomicTick(){
   if(world.status==='waiting'&&world.start_at&&new Date(world.start_at)<=new Date()){
    const claimed=await client.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');
    if(claimed.rows[0].n>=10){
-    const begun=await client.query("UPDATE world_state SET status='running',last_tick_at=now(),updated_at=now() WHERE id=1 RETURNING status,start_at,last_tick_at");
+    const begun=await client.query("UPDATE world_state SET status='running',season_started_at=COALESCE(season_started_at,now()),season_ends_at=COALESCE(season_ends_at,now()+interval '30 days'),last_tick_at=now(),updated_at=now() WHERE id=1 RETURNING status,start_at,last_tick_at,season_started_at,season_ends_at");
     world=begun.rows[0];
    }
   }
@@ -585,13 +609,78 @@ app.put('/api/profile/avatar',auth,asyncRoute(async(req,res)=>{
 }));
 app.put('/api/profile',auth,asyncRoute(async(req,res)=>{const name=String(req.body.display_name||'').trim();if(name.length<2||name.length>80)return res.status(400).json({error:'نام نمایشی باید بین ۲ تا ۸۰ نویسه باشد.'});const q=await pool.query('UPDATE players SET display_name=$1 WHERE id=$2 RETURNING id,username,role,display_name,avatar_url,created_at',[name,req.user.id]);res.json({player:q.rows[0]})}));
 app.get('/api/leaderboard',asyncRoute(async(req,res)=>{const q=await pool.query(`SELECT c.id AS country_id,c.name_fa AS country_name,p.display_name,p.username,e.treasury,e.population,e.industry_level,e.research_level,m.land_readiness,m.air_readiness,m.naval_readiness,(e.treasury/100 + e.industry_level*500 + e.research_level*350 + m.land_readiness*15 + m.air_readiness*12 + m.naval_readiness*10)::bigint AS score FROM countries c JOIN players p ON p.id=c.owner_id JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY score DESC LIMIT 30`);res.json({leaders:q.rows})}));
+app.get('/api/rankings/season',asyncRoute(async(req,res)=>{
+ await runDailyRankings();
+ const wq=await pool.query("SELECT status,season_started_at,season_ends_at,season_finished_at FROM world_state WHERE id=1");
+ const w=wq.rows[0]||{},started=w.season_started_at?new Date(w.season_started_at):null;
+ const elapsed=started?Math.max(0,Math.floor((Date.now()-started.getTime())/86400000)):0;
+ const day=Math.min(30,elapsed+1);
+ const latest=await pool.query("SELECT COALESCE(MAX(season_day),0)::int AS day FROM daily_rankings");
+ const d=Number(latest.rows[0].day);
+ const [economy,military,global,overall,seasonLeaders,history]=await Promise.all([
+  pool.query("SELECT country_id,country_name,display_name,economy_score AS score,economy_rank AS rank,economy_points AS points FROM daily_rankings WHERE season_day=$1 ORDER BY economy_rank LIMIT 3",[d]),
+  pool.query("SELECT country_id,country_name,display_name,military_score AS score,military_rank AS rank,military_points AS points FROM daily_rankings WHERE season_day=$1 ORDER BY military_rank LIMIT 3",[d]),
+  pool.query("SELECT country_id,country_name,display_name,global_score AS score,global_rank AS rank,global_points AS points FROM daily_rankings WHERE season_day=$1 ORDER BY global_rank LIMIT 3",[d]),
+  pool.query("SELECT country_id,country_name,display_name,total_points AS points,economy_rank,military_rank,global_rank FROM daily_rankings WHERE season_day=$1 ORDER BY total_points DESC,global_rank,country_id LIMIT 30",[d]),
+  pool.query("SELECT player_id,country_name,display_name,SUM(total_points)::int AS total_points,SUM(economy_points)::int AS economy_points,SUM(military_points)::int AS military_points,SUM(global_points)::int AS global_points,COUNT(*)::int AS days_played FROM daily_rankings GROUP BY player_id,country_name,display_name ORDER BY total_points DESC,SUM(global_score) DESC LIMIT 30"),
+  pool.query("SELECT season_day,ranking_date,country_name,display_name,total_points FROM (SELECT DISTINCT ON (season_day) season_day,ranking_date,country_name,display_name,total_points FROM daily_rankings ORDER BY season_day,total_points DESC,global_rank) h ORDER BY season_day DESC LIMIT 30")
+ ]);
+ res.json({season:{status:w.season_finished_at?'completed':started?'running':'waiting',day,days_total:30,days_elapsed:elapsed,started_at:w.season_started_at||null,ends_at:w.season_ends_at||null,finished_at:w.season_finished_at||null,latest_ranked_day:d},daily:{day:d,economy:economy.rows,military:military.rows,global:global.rows,overall:overall.rows},season_leaders:seasonLeaders.rows,history:history.rows});
+}));
 app.get('/api/events',asyncRoute(async(req,res)=>{const q=await pool.query(`SELECT g.id,g.event_type,g.payload,g.created_at,c.name_fa AS country_name,p.display_name FROM game_events g LEFT JOIN countries c ON c.id=g.country_id LEFT JOIN players p ON p.id=g.actor_player_id ORDER BY g.id DESC LIMIT 50`);res.json({events:q.rows})}));
+async function runDailyRankings(){
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query('SELECT pg_advisory_xact_lock($1)',[734829106]);
+  const w=await client.query('SELECT status,season_started_at,season_ends_at,season_finished_at FROM world_state WHERE id=1 FOR UPDATE');
+  if(!w.rowCount){await client.query('ROLLBACK');return}
+  let world=w.rows[0];
+  if(!world.season_started_at&&world.status==='running'){
+   const started=await client.query("UPDATE world_state SET season_started_at=now(),season_ends_at=now()+interval '30 days',updated_at=now() WHERE id=1 RETURNING season_started_at,season_ends_at");
+   world={...world,...started.rows[0]};
+  }
+  if(!world.season_started_at||world.season_finished_at){await client.query('COMMIT');return}
+  const dueDay=Math.min(30,Math.floor((Date.now()-new Date(world.season_started_at).getTime())/86400000));
+  if(dueDay<1){await client.query('COMMIT');return}
+  const exists=await client.query('SELECT 1 FROM daily_rankings WHERE season_day=$1 LIMIT 1',[dueDay]);
+  if(!exists.rowCount){
+   await client.query(`
+    INSERT INTO daily_rankings(season_day,ranking_date,country_id,player_id,country_name,display_name,economy_score,military_score,global_score,economy_rank,military_rank,global_rank,economy_points,military_points,global_points,total_points)
+    WITH base AS (
+     SELECT c.id AS country_id,c.owner_id AS player_id,c.name_fa AS country_name,COALESCE(p.display_name,p.username) AS display_name,
+      (COALESCE(e.treasury,0)+COALESCE(e.income_per_turn,0)*100+COALESCE(e.industry_level,0)*1000+COALESCE(e.research_level,0)*700+COALESCE(e.population,0)/10000
+       +COALESCE(e.food,0)+COALESCE(e.energy,0)+COALESCE(e.fuel,0)+COALESCE(e.raw_materials,0)+COALESCE(e.steel,0)+COALESCE(e.machinery,0)+COALESCE(e.electronics,0)+COALESCE(e.consumer_goods,0)+COALESCE(e.medicine,0)
+       +COALESCE(e.oil,0)+COALESCE(e.gas,0)+COALESCE(e.uranium,0)+COALESCE(e.gold,0)*2+COALESCE(e.diamonds,0)*3+COALESCE(e.aluminum,0)+COALESCE(e.iron,0)+COALESCE(e.copper,0))::numeric AS economy_score,
+      (COALESCE((SELECT SUM(u.quantity*u.combat_power) FROM country_military_units u WHERE u.country_id=c.id),0)
+       +COALESCE(m.land_readiness,0)*20+COALESCE(m.air_readiness,0)*20+COALESCE(m.naval_readiness,0)*20+COALESCE(m.defense_research,0)*100)::numeric AS military_score
+     FROM countries c JOIN players p ON p.id=c.owner_id JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id
+    ), scored AS (
+     SELECT *,economy_score+military_score*250 AS global_score FROM base
+    ), ranked AS (
+     SELECT *,ROW_NUMBER() OVER(ORDER BY economy_score DESC,country_id) AS economy_rank,
+      ROW_NUMBER() OVER(ORDER BY military_score DESC,country_id) AS military_rank,
+      ROW_NUMBER() OVER(ORDER BY global_score DESC,country_id) AS global_rank FROM scored
+    )
+    SELECT $1,(($2::timestamptz+$1*interval '1 day') AT TIME ZONE 'UTC')::date,country_id,player_id,country_name,display_name,economy_score,military_score,global_score,economy_rank,military_rank,global_rank,
+     CASE WHEN economy_rank<=3 THEN 4-economy_rank ELSE 0 END,
+     CASE WHEN military_rank<=3 THEN 4-military_rank ELSE 0 END,
+     CASE WHEN global_rank<=3 THEN 4-global_rank ELSE 0 END,
+     (CASE WHEN economy_rank<=3 THEN 4-economy_rank ELSE 0 END+CASE WHEN military_rank<=3 THEN 4-military_rank ELSE 0 END+CASE WHEN global_rank<=3 THEN 4-global_rank ELSE 0 END)
+    FROM ranked ON CONFLICT(season_day,country_id) DO NOTHING
+   `,[dueDay,world.season_started_at]);
+   await client.query("INSERT INTO game_events(event_type,payload) VALUES('daily_ranking',jsonb_build_object('season_day',$1,'description','رتبه‌بندی روزانه فصل ثبت شد'))",[dueDay]);
+  }
+  if(dueDay>=30)await client.query("UPDATE world_state SET season_finished_at=COALESCE(season_finished_at,now()),updated_at=now() WHERE id=1");
+  await client.query('COMMIT');
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}
 const PUBLIC_DIR=path.join(__dirname,'public');
 app.use(express.static(PUBLIC_DIR,{extensions:['html']}));
 app.get('*',(req,res)=>res.sendFile(path.join(PUBLIC_DIR,'index.html')));
 app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:'خطای داخلی سرور رخ داد.'})});
 // Automatic game turns. The world_state row lock prevents duplicate turns across instances.
-const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
+const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);\nconst rankingTimer=setInterval(()=>runDailyRankings().catch(e=>console.error('Daily ranking failed:',e.message)),60000);\nif(typeof rankingTimer.unref==='function')rankingTimer.unref();
 if(typeof tickTimer.unref==='function')tickTimer.unref();
 ensureAuthSchema().then(resumeWorldAfterBoot).then(()=>app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT))).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
 async function stopServer(){
