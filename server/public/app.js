@@ -45,6 +45,80 @@ async function claim(c){if(!player){$('#authDialog').showModal();message('برا
 function renderStats(){if(!myCountry)return;$('#resFood').textContent=Number(myCountry.food||0).toLocaleString('fa-IR');$('#resEnergy').textContent=Number(myCountry.energy||0).toLocaleString('fa-IR');$('#resFuel').textContent=Number(myCountry.fuel||0).toLocaleString('fa-IR');$('#resRaw').textContent=Number(myCountry.raw_materials||0).toLocaleString('fa-IR');$('#resSteel').textContent=Number(myCountry.steel||0).toLocaleString('fa-IR');$('#resMachinery').textContent=Number(myCountry.machinery||0).toLocaleString('fa-IR');$('#resElectronics').textContent=Number(myCountry.electronics||0).toLocaleString('fa-IR');$('#resConsumer').textContent=Number(myCountry.consumer_goods||0).toLocaleString('fa-IR');$('#resMedicine').textContent=Number(myCountry.medicine||0).toLocaleString('fa-IR');$('#resOil').textContent=Number(myCountry.oil||0).toLocaleString('fa-IR');$('#resGas').textContent=Number(myCountry.gas||0).toLocaleString('fa-IR');$('#resUranium').textContent=Number(myCountry.uranium||0).toLocaleString('fa-IR');$('#resGold').textContent=Number(myCountry.gold||0).toLocaleString('fa-IR');$('#resDiamonds').textContent=Number(myCountry.diamonds||0).toLocaleString('fa-IR');$('#resAluminum').textContent=Number(myCountry.aluminum||0).toLocaleString('fa-IR');$('#resIron').textContent=Number(myCountry.iron||0).toLocaleString('fa-IR');$('#resCopper').textContent=Number(myCountry.copper||0).toLocaleString('fa-IR');$('#taxRate').value=Number(myCountry.tax_rate||0);$('#treasury').textContent=Number(myCountry.treasury||0).toLocaleString('fa-IR');$('#population').textContent=Number(myCountry.population||0).toLocaleString('fa-IR');$('#economy').textContent=myCountry.industry_level||1;$('#rank').textContent='—';$('#landReadiness').textContent=Number(myCountry.land_readiness||0).toLocaleString('fa-IR')+'٪';$('#airReadiness').textContent=Number(myCountry.air_readiness||0).toLocaleString('fa-IR')+'٪';$('#navalReadiness').textContent=Number(myCountry.naval_readiness||0).toLocaleString('fa-IR')+'٪'}
 async function loadBulletins(){const box=$('#bulletinList');if(!box)return;try{const r=await api('/bulletins');box.innerHTML='';if(!r.bulletins.length){box.textContent='هنوز پیامی منتشر نشده است. اولین نکتهٔ کشور خودت را ثبت کن.';return}const labels={tip:'نکته',announcement:'اطلاعیه',trade:'تجارت',diplomacy:'دیپلماسی',security:'امنیت'};r.bulletins.forEach(b=>{const card=document.createElement('article');card.className='bulletin-card';const meta=document.createElement('small');meta.textContent=(labels[b.category]||'پیام')+' · '+b.country_name+' · '+(b.display_name||'فرمانده')+' · '+new Date(b.created_at).toLocaleString('fa-IR');const title=document.createElement('b');title.textContent=b.title;const body=document.createElement('p');body.textContent=b.body;card.append(meta,title,body);box.append(card)})}catch(e){box.textContent=e.message}}
 $('#bulletinForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!player){$('#authDialog').showModal();message('برای انتشار پیام ابتدا وارد حساب شو.');return}if(!myCountry){alert('ابتدا کشور خود را انتخاب کن؛ هر پیام با نام همان کشور منتشر می‌شود.');return}try{await api('/bulletins',{method:'POST',body:JSON.stringify({category:$('#bulletinCategory').value,title:$('#bulletinTitle').value,body:$('#bulletinBody').value})});$('#bulletinForm').reset();await loadBulletins();alert('پیام روی تابلوی جهانی منتشر شد.')}catch(err){alert(err.message)}});
+
+const resourceLabels={treasury:'خزانه',population:'جمعیت',food:'غذا',energy:'انرژی',fuel:'سوخت',raw_materials:'مواد خام',steel:'فولاد',machinery:'ماشین‌آلات',electronics:'قطعات الکترونیکی',consumer_goods:'کالای مصرفی',medicine:'دارو',oil:'نفت',gas:'گاز',uranium:'اورانیوم',gold:'طلا',diamonds:'الماس',aluminum:'آلومینیوم',iron:'آهن',copper:'مس'};
+const unitLabels={infantry:'نیروی پیاده',tank:'تانک',artillery:'توپخانه',fighter:'جنگنده',bomber:'بمب‌افکن',frigate:'ناوچه',submarine:'زیردریایی',missile:'موشک راهبردی',air_defense:'سامانه پدافند'};
+const branchLabels={land:'زمینی',air:'هوایی',naval:'دریایی',missile:'موشکی',defense:'پدافندی'};
+let atlasCountries=[],atlasTopologyPromise=null;
+function atlasCountryFlag(c){return countryFlag(c)}
+function renderAtlasList(){
+ const box=$('#atlasCountryList');if(!box)return;box.innerHTML='';
+ atlasCountries.forEach(c=>{
+  const row=document.createElement('button');row.type='button';row.className='atlas-country-row';
+  const name=document.createElement('span');name.className='atlas-country-name';name.textContent=atlasCountryFlag(c)+' '+c.name_fa;
+  const status=document.createElement('span');status.className='atlas-activity '+(c.online?'online':c.owner_id?'offline':'free');status.textContent=c.activity_status;
+  const level=document.createElement('small');level.textContent='توسعه صنعتی '+Number(c.industry_level||1).toLocaleString('fa-IR')+' · پژوهش '+Number(c.research_level||1).toLocaleString('fa-IR');
+  row.append(name,status,level);row.addEventListener('click',()=>showAtlasCountry(c));box.append(row)
+ })
+}
+function showAtlasCountry(c){
+ const box=$('#atlasCountryDetail');if(!box)return;box.innerHTML='';
+ const title=document.createElement('h3');title.textContent=atlasCountryFlag(c)+' '+c.name_fa;
+ const activity=document.createElement('p');activity.className='atlas-activity '+(c.online?'online':c.owner_id?'offline':'free');activity.textContent=c.activity_status+(c.owner_name?' · '+c.owner_name:'');
+ const details=document.createElement('div');details.className='atlas-detail-grid';
+ [['توسعه صنعتی',c.industry_level],['پژوهش',c.research_level],['سطح ساختمان‌ها',c.building_levels],['آمادگی زمینی',c.land_readiness+'٪'],['آمادگی هوایی',c.air_readiness+'٪'],['آمادگی دریایی',c.naval_readiness+'٪']].forEach(([k,v])=>{const item=document.createElement('article');const small=document.createElement('small');small.textContent=k;const b=document.createElement('b');b.textContent=Number(v||0).toLocaleString('fa-IR');item.append(small,b);details.append(item)});
+ const note=document.createElement('p');note.className='muted';note.textContent='اطلاعات منابع و تعداد دقیق یگان‌ها در گزارش خصوصی فرمانده همان کشور قرار دارد.';
+ box.append(title,activity,details,note)
+}
+async function loadAtlas(){
+ const list=$('#atlasCountryList');if(!list)return;
+ try{
+  const r=await api('/world/atlas');atlasCountries=r.countries||[];
+  $('#atlasUpdated').textContent='آخرین به‌روزرسانی: '+new Date(r.updated_at).toLocaleTimeString('fa-IR');
+  renderAtlasList();
+  const map=$('#atlasMap');
+  if(window.d3&&window.topojson){
+   if(!atlasTopologyPromise)atlasTopologyPromise=fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then(x=>{if(!x.ok)throw new Error('map');return x.json()});
+   const topology=await atlasTopologyPromise,collection=topojson.feature(topology,topology.objects.countries),features=collection.features,width=1000,height=500;
+   const projection=d3.geoNaturalEarth1().fitExtent([[12,12],[width-12,height-12]],collection),path=d3.geoPath(projection);
+   const byName=new Map(atlasCountries.map(c=>[mapNameKey(c.name_en),c]));
+   const aliases={'unitedstatesofamerica':'unitedstates','republicofkorea':'southkorea','korearepublicof':'southkorea','turkiye':'turkey'};
+   const svg=d3.create('svg').attr('viewBox','0 0 '+width+' '+height).attr('role','img').attr('aria-label','اطلس تعاملی وضعیت کشورها');
+   svg.append('g').selectAll('path').data(features).join('path')
+    .attr('class',f=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;const c=byName.get(k);return 'world-country '+(c?(c.online?'is-online':c.owner_id?'is-owned':'is-selectable'):'')})
+    .attr('d',path).style('cursor',f=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;return byName.has(k)?'pointer':'default'})
+    .on('click',(event,f)=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;const c=byName.get(k);if(c)showAtlasCountry(c)})
+    .append('title').text(f=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;const c=byName.get(k);return c?c.name_fa+' · '+c.activity_status:f.properties?.name||'کشور'});
+   map.replaceChildren(svg.node());
+  }else map.textContent='کتابخانه نقشه بارگذاری نشد؛ فهرست کشورها همچنان در دسترس است.';
+  if(atlasCountries.length)showAtlasCountry(atlasCountries[0]);
+ }catch(e){list.textContent=e.message;$('#atlasMap').textContent='دریافت نقشه و وضعیت کشورها ناموفق بود.'}
+}
+async function loadDailyReport(){
+ const box=$('#dailyReport');if(!box)return;
+ if(!player||!myCountry){box.textContent='برای مشاهده گزارش خصوصی، وارد حساب شو و کشور خود را انتخاب کن.';return}
+ box.textContent='در حال تهیه گزارش امروز...';
+ try{
+  const r=await api('/reports/daily/mine'),d=r.today,e=d.economy||{};box.innerHTML='';
+  const head=document.createElement('div');head.className='daily-report-head';const h=document.createElement('h3');h.textContent='گزارش روزانه '+d.country.name_fa;const date=document.createElement('small');date.textContent='تاریخ: '+new Date(d.created_at).toLocaleString('fa-IR');head.append(h,date);box.append(head);
+  const resources=document.createElement('div');resources.className='daily-resource-grid';
+  Object.entries(resourceLabels).forEach(([key,label])=>{const item=document.createElement('article');const small=document.createElement('small');small.textContent=label;const b=document.createElement('b');b.textContent=Number(e[key]||0).toLocaleString('fa-IR');item.append(small,b);resources.append(item)});
+  box.append(resources);
+  const deposits=document.createElement('div');deposits.className='daily-subsection';const dh=document.createElement('h4');dh.textContent='ذخایر معدنی و تولید';deposits.append(dh);
+  if(!d.deposits.length){const p=document.createElement('p');p.textContent='ذخیره معدنی ثبت نشده است.';deposits.append(p)}
+  d.deposits.forEach(x=>{const p=document.createElement('p');p.textContent=(resourceLabels[x.resource_type]||x.resource_type)+' · ذخیره '+Number(x.reserve).toLocaleString('fa-IR')+' · تولید هر نوبت '+Number(x.production_per_turn).toLocaleString('fa-IR');deposits.append(p)});box.append(deposits);
+  const army=document.createElement('div');army.className='daily-subsection';const ah=document.createElement('h4');ah.textContent='ترکیب نیروهای نظامی';army.append(ah);
+  if(!d.units.length){const p=document.createElement('p');p.textContent='یگانی ثبت نشده است.';army.append(p)}
+  d.units.forEach(u=>{const p=document.createElement('p');p.textContent=(unitLabels[u.unit_type]||u.unit_type)+' · '+(branchLabels[u.branch]||u.branch)+' · '+Number(u.quantity).toLocaleString('fa-IR')+' یگان';army.append(p)});box.append(army);
+  const build=document.createElement('div');build.className='daily-subsection';const bh=document.createElement('h4');bh.textContent='توسعه و ساختمان‌ها';build.append(bh);
+  const bp=document.createElement('p');bp.textContent='توسعه صنعتی: '+Number(e.industry_level||1).toLocaleString('fa-IR')+' · پژوهش: '+Number(e.research_level||1).toLocaleString('fa-IR')+' · درآمد هر نوبت: '+Number(e.income_per_turn||0).toLocaleString('fa-IR')+' · هزینه هر نوبت: '+Number(e.expenses_per_turn||0).toLocaleString('fa-IR');build.append(bp);
+  d.buildings.forEach(x=>{const p=document.createElement('p');p.textContent=x.building_type+' · سطح '+Number(x.level).toLocaleString('fa-IR');build.append(p)});box.append(build);
+  const hist=$('#dailyReportHistory');hist.innerHTML='';const title=document.createElement('h4');title.textContent='گزارش‌های ثبت‌شده در هفت روز اخیر';hist.append(title);
+  r.history.forEach(x=>{const p=document.createElement('p');p.textContent=new Date(x.report_date).toLocaleDateString('fa-IR')+' · آخرین ثبت '+new Date(x.created_at).toLocaleTimeString('fa-IR');hist.append(p)});
+ }catch(e){box.textContent=e.message}
+}
+$('#refreshAtlas')?.addEventListener('click',loadAtlas);
+$('#refreshDailyReport')?.addEventListener('click',loadDailyReport);
 async function loadStatements(){const box=$('#statementList');if(!box)return;try{const r=await api('/statements');box.innerHTML='';const mine=(r.statements||[]).find(x=>myCountry&&Number(x.country_id)===Number(myCountry.id));if(mine){$('#statementTitle').value=mine.title;$('#statementBody').value=mine.body;$('#statementFormHint').textContent='بیانیه فعلی کشور شما؛ با ذخیره دوباره، متن قبلی جایگزین می‌شود.'}else{$('#statementFormHint').textContent='هر کشور یک بیانیه رسمی دارد. با انتشار، همه بازیکنان آن را می‌بینند.'}if(!r.statements?.length){box.textContent='هنوز بیانیه‌ای منتشر نشده است.';return}r.statements.forEach(st=>{const card=document.createElement('article');card.className='statement-card';const meta=document.createElement('small');const country=countries.find(c=>Number(c.id)===Number(st.country_id));meta.textContent=countryFlag(country)+' '+st.country_name+' · '+(st.display_name||'فرمانده')+' · '+new Date(st.updated_at).toLocaleString('fa-IR');const title=document.createElement('b');title.textContent=st.title;const body=document.createElement('p');body.textContent=st.body;card.append(meta,title,body);box.append(card)})}catch(e){box.textContent=e.message}}
 $('#statementForm')?.addEventListener('submit',async e=>{e.preventDefault();if(!player){$('#authDialog').showModal();message('برای ثبت بیانیه ابتدا وارد حساب شو.');return}if(!myCountry){alert('ابتدا کشور خود را انتخاب کن.');return}try{await api('/statements',{method:'PUT',body:JSON.stringify({title:$('#statementTitle').value,body:$('#statementBody').value})});await loadStatements();alert('بیانیه رسمی کشور شما برای همه بازیکنان منتشر شد.')}catch(err){alert(err.message)}});
 
@@ -57,7 +131,7 @@ async function loadTreaties(){const box=$('#treatyList');if(!player){box.textCon
 async function loadMessages(){const box=$('#chatMessages');if(!player){box.textContent='برای مشاهده و ارسال پیام وارد حساب شو.';return}try{const r=await api('/messages');box.innerHTML='';if(!r.messages.length){box.textContent='هنوز پیامی ثبت نشده است.';return}r.messages.forEach(m=>{const row=document.createElement('p');const who=document.createElement('b');who.textContent=(m.display_name||m.username)+': ';const body=document.createElement('span');body.textContent=m.body;row.append(who,body);box.append(row)});box.scrollTop=box.scrollHeight}catch(e){box.textContent=e.message}}
 $('#chatForm').onsubmit=async e=>{e.preventDefault();if(!player){$('#authDialog').showModal();return}const body=$('#chatInput').value.trim();if(!body)return;try{await api('/messages',{method:'POST',body:JSON.stringify({body,channel:'global'})});$('#chatInput').value='';await loadMessages()}catch(err){alert(err.message)}};
 function renderEvents(){const html=events.length?events.map(x=>'<p></p>').join(''):'<p class="muted">هنوز رویدادی ثبت نشده است.</p>';$('#events').innerHTML=html;$('#reportList').innerHTML=html;[...$('#events').querySelectorAll('p'),...$('#reportList').querySelectorAll('p')].forEach((p,i)=>{p.textContent=events[i]||'هنوز رویدادی ثبت نشده است.'})}
-$$('.tab').forEach(b=>b.addEventListener('click',()=>{showTab(b.dataset.tab);if(b.dataset.tab==='economy'){renderMarket();loadEconomyOverview()}if(b.dataset.tab==='military'){loadWars();loadMilitaryUnits()}if(b.dataset.tab==='overview')loadBulletins();if(b.dataset.tab==='statements')loadStatements();if(b.dataset.tab==='admin')loadAdmin();if(b.dataset.tab==='reports'){loadMessages();loadWorldEvents()}if(b.dataset.tab==='leaderboard')loadLeaderboard();if(b.dataset.tab==='diplomacy')loadTreaties()}));function showTab(id){$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));$$('.panel').forEach(p=>p.classList.toggle('active',p.id===id))}
+$$('.tab').forEach(b=>b.addEventListener('click',()=>{showTab(b.dataset.tab);if(b.dataset.tab==='economy'){renderMarket();loadEconomyOverview()}if(b.dataset.tab==='military'){loadWars();loadMilitaryUnits()}if(b.dataset.tab==='overview')loadBulletins();if(b.dataset.tab==='statements')loadStatements();if(b.dataset.tab==='atlas'){loadAtlas();loadDailyReport()}if(b.dataset.tab==='admin')loadAdmin();if(b.dataset.tab==='reports'){loadMessages();loadWorldEvents()}if(b.dataset.tab==='leaderboard')loadLeaderboard();if(b.dataset.tab==='diplomacy')loadTreaties()}));function showTab(id){$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));$$('.panel').forEach(p=>p.classList.toggle('active',p.id===id))}
 $$('[data-goto]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.goto)));
 $('#authBtn').onclick=async()=>{if(player){if(confirm('از حساب کاربری خارج شوی؟')){token='';player=null;myCountry=null;localStorage.removeItem('wwgd-token');authUI();await loadWorld()}else $('#profileBtn').click();return}$('#authDialog').showModal()};
 $('#closeAuth').onclick=()=>$('#authDialog').close();
@@ -180,4 +254,4 @@ async function loadLeaderboard(){
 async function loadWorldEvents(){try{const r=await api('/events');events=r.events.map(e=>{const labels={country_claimed:'انتخاب کشور',investment:'سرمایه‌گذاری',trade_completed:'معامله تکمیل‌شده',economic_tick:'نوبت اقتصادی',war_declared:'اعلان جنگ',war_accepted:'پذیرش جنگ',war_rejected:'رد جنگ',war_ended:'پایان جنگ',admin_announcement:'اعلان مدیر'};const extra=e.event_type==='admin_announcement'?(e.payload?.title+' · '+e.payload?.body):'';return (labels[e.event_type]||e.event_type)+' · '+(e.country_name||'جهان')+(extra?' · '+extra:'')+' · '+new Date(e.created_at).toLocaleString('fa-IR')});renderEvents()}catch{}}
 $('#refreshLeaders')?.addEventListener('click',loadLeaderboard);
 async function init(){authUI();if(token){try{const me=await api('/auth/me');player=me.player;authUI()}catch{token='';localStorage.removeItem('wwgd-token')}}await loadWorld();renderEvents();renderMarket();await loadBulletins();await loadStatements();await loadAdmin();await loadWorldEvents();await loadLeaderboard()}
-if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/service-worker.js').catch(()=>{}));init();setInterval(()=>{loadWorld();if($('#reports').classList.contains('active')&&player)loadMessages();if($('#leaderboard').classList.contains('active'))loadLeaderboard();if($('#statements').classList.contains('active'))loadStatements();},20000);
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/service-worker.js').catch(()=>{}));init();setInterval(()=>{loadWorld();if($('#reports').classList.contains('active')&&player)loadMessages();if($('#leaderboard').classList.contains('active'))loadLeaderboard();if($('#statements').classList.contains('active'))loadStatements();if($('#atlas').classList.contains('active'))loadAtlas();},20000);
