@@ -9,3 +9,9 @@
 .chat{margin-top:18px}.chat-messages{max-height:280px;overflow:auto;padding:8px 0}.chat-messages p{border-bottom:1px solid #263950;padding:7px 0;margin:0;font-size:13px}.chat-messages b{color:#e5b85c}.chat form{display:flex;gap:8px}.chat input{flex:1;min-width:0;background:#091321;border:1px solid #263950;border-radius:9px;padding:11px;color:white;font:inherit}
 #worldStartAt{background:#091321;color:#fff;border:1px solid #263950;border-radius:9px;padding:10px;font:inherit;margin:8px 0}.market-form input[type=number]{min-width:100px}.offer-row{flex-wrap:wrap}.offer-row button{padding:8px 12px}
 .phone-login{display:grid;gap:8px;padding:14px;margin:12px 0;border:1px solid var(--line);border-radius:12px;background:#0d1928}.phone-login button{width:100%;margin:4px 0}.legacy-auth{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}.legacy-auth summary{cursor:pointer;color:var(--cyan);font-size:13px;margin-bottom:12px}.legacy-auth[open]{padding-bottom:8px}
+
+.avatar-thumb{width:24px;height:24px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-left:5px;border:1px solid var(--gold)}
+#profileDialog{width:min(440px,92vw);background:#111e30;color:#edf3fa;border:1px solid #52647a;border-radius:18px;padding:24px}
+#profileDialog label{display:block;color:var(--muted);font-size:12px;margin:12px 0 5px}
+#profileDialog input{width:100%;padding:10px;background:#091321;border:1px solid var(--line);border-radius:9px;color:#fff;font:inherit}
+.avatar-preview{width:112px;height:112px;object-fit:cover;border-radius:50%;display:block;margin:10px auto;border:2px solid var(--gold)}
