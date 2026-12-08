@@ -6,36 +6,98 @@ const jwt=require('jsonwebtoken');
 const helmet=require('helmet');
 const cors=require('cors');
 const rateLimit=require('express-rate-limit');
+const crypto=require('crypto');
 const {Pool}=require('pg');
 const app=express();
 const PORT=process.env.PORT||3000;
 const JWT_SECRET=process.env.JWT_SECRET;
 if(!process.env.DATABASE_URL||!JWT_SECRET){console.error('DATABASE_URL and JWT_SECRET are required');process.exit(1)}
 const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false},max:10,idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
+async function ensureAuthSchema(){
+ await pool.query(`
+  ALTER TABLE players ADD COLUMN IF NOT EXISTS phone varchar(20);
+  CREATE UNIQUE INDEX IF NOT EXISTS players_phone_unique_idx ON players(phone) WHERE phone IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS admin_owner(id smallint PRIMARY KEY CHECK(id=1),player_id bigint UNIQUE REFERENCES players(id) ON DELETE RESTRICT,claimed_at timestamptz);
+  INSERT INTO admin_owner(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
+  UPDATE admin_owner SET player_id=(SELECT id FROM players WHERE role='admin' ORDER BY id LIMIT 1),claimed_at=COALESCE(claimed_at,now()) WHERE id=1 AND player_id IS NULL AND EXISTS(SELECT 1 FROM players WHERE role='admin');
+  CREATE TABLE IF NOT EXISTS phone_login_codes(id bigserial PRIMARY KEY,phone varchar(20) NOT NULL,code_hash text NOT NULL,code_value char(6) NOT NULL,display_name varchar(80),created_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz NOT NULL,used_at timestamptz,attempts smallint NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 5));
+  CREATE INDEX IF NOT EXISTS phone_login_codes_pending_idx ON phone_login_codes(phone,created_at DESC) WHERE used_at IS NULL;
+ `);
+}
+function normalizePhone(value){
+ const phone=String(value||'').replace(/[\\s().-]/g,'');
+ return /^\\+?[1-9]\\d{7,14}$/.test(phone)?phone:null;
+}
+function codeDigest(code){return crypto.createHash('sha256').update(String(code)+'|'+JWT_SECRET).digest('hex')}
+
 app.use(helmet({contentSecurityPolicy:false}));
 app.use(cors({origin:process.env.ALLOWED_ORIGIN?process.env.ALLOWED_ORIGIN.split(','):true}));
 app.use(express.json({limit:'32kb'}));
 app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false}));
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 function auth(req,res,next){const h=req.headers.authorization||'';const token=h.startsWith('Bearer ')?h.slice(7):'';try{req.user=jwt.verify(token,JWT_SECRET);next()}catch{res.status(401).json({error:'برای ادامه وارد حساب شو.'})}}
-function admin(req,res,next){if(req.user?.role!=='admin')return res.status(403).json({error:'دسترسی مدیر لازم است.'});next()}
+async function admin(req,res,next){
+ if(req.user?.role!=='admin')return res.status(403).json({error:'دسترسی مدیر لازم است.'});
+ try{const q=await pool.query('SELECT player_id FROM admin_owner WHERE id=1');if(!q.rowCount||String(q.rows[0].player_id)!==String(req.user.id))return res.status(403).json({error:'فقط مدیر اصلی ثبت‌شده اجازه دسترسی دارد.'});next()}catch(e){next(e)}
+}
 function tokenFor(p){return jwt.sign({id:p.id,username:p.username,role:p.role},JWT_SECRET,{expiresIn:'7d',issuer:'wwgd',audience:'wwgd-player'})}
 app.get('/api/health',(req,res)=>res.json({ok:true,service:'wwgd-api',version:'0.2.0'}));
 app.post('/api/auth/register',asyncRoute(async(req,res)=>{
- const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||''),displayName=String(req.body.display_name||username).trim().slice(0,80);
+ const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||''),displayName=String(req.body.display_name||username).trim().slice(0,80),phone=normalizePhone(req.body.phone);
  if(!/^[a-z0-9_]{3,24}$/.test(username))return res.status(400).json({error:'نام کاربری باید ۳ تا ۲۴ حرف انگلیسی، عدد یا زیرخط باشد.'});
  if(password.length<8||password.length>72)return res.status(400).json({error:'رمز عبور باید حداقل ۸ و حداکثر ۷۲ نویسه باشد.'});
+ if(!phone)return res.status(400).json({error:'شماره تلفن معتبر با کد کشور وارد کن.'});
  const hash=await bcrypt.hash(password,12),client=await pool.connect();
  try{
+  await client.query('BEGIN');await client.query('SELECT pg_advisory_xact_lock($1)',[734829105]);
+  const owner=await client.query('SELECT player_id FROM admin_owner WHERE id=1 FOR UPDATE');
+  const first=!owner.rows[0]?.player_id;
+  if(first&&(!process.env.ADMIN_BOOTSTRAP_KEY||req.body.admin_key!==process.env.ADMIN_BOOTSTRAP_KEY)){await client.query('ROLLBACK');return res.status(403).json({error:'برای ساخت نخستین حساب مدیر، کلید راه‌اندازی معتبر لازم است.'})}
+  if(!first&&req.body.admin_key){await client.query('ROLLBACK');return res.status(403).json({error:'مالک مدیر قبلاً ثبت شده و قابل واگذاری مجدد نیست.'})}
+  const q=await client.query('INSERT INTO players(username,password_hash,role,display_name,phone) VALUES($1,$2,$3,$4,$5) RETURNING id,username,role,display_name,phone,created_at',[username,hash,first?'admin':'player',displayName,phone]);
+  const p=q.rows[0];
+  if(first)await client.query('UPDATE admin_owner SET player_id=$1,claimed_at=now() WHERE id=1 AND player_id IS NULL',[p.id]);
+  await client.query('COMMIT');res.status(201).json({token:tokenFor(p),player:p});
+ }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'نام کاربری یا شماره تلفن قبلاً ثبت شده است.'});throw e}finally{client.release()}
+}));
+app.post('/api/auth/request-code',asyncRoute(async(req,res)=>{
+ const phone=normalizePhone(req.body.phone),displayName=String(req.body.display_name||'فرمانده').trim().slice(0,80);
+ if(!phone)return res.status(400).json({error:'شماره تلفن معتبر با کد کشور وارد کن.'});
+ const owner=await pool.query('SELECT player_id FROM admin_owner WHERE id=1');
+ if(!owner.rows[0]?.player_id)return res.status(503).json({error:'ورود بازیکنان تا ثبت مدیر اصلی فعال نمی‌شود.'});
+ const recent=await pool.query("SELECT count(*)::int AS n FROM phone_login_codes WHERE phone=$1 AND created_at>now()-interval '15 minutes'",[phone]);
+ if(recent.rows[0].n>=3)return res.status(429).json({error:'برای این شماره بیش از حد درخواست کد ثبت شده؛ ۱۵ دقیقه دیگر تلاش کن.'});
+ const code=String(crypto.randomInt(100000,1000000));
+ await pool.query("UPDATE phone_login_codes SET used_at=now() WHERE phone=$1 AND used_at IS NULL",[phone]);
+ const q=await pool.query("INSERT INTO phone_login_codes(phone,code_hash,code_value,display_name,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes') RETURNING id,expires_at",[phone,codeDigest(code),code,displayName]);
+ res.status(201).json({ok:true,request_id:q.rows[0].id,expires_at:q.rows[0].expires_at,message:'درخواست ورود ثبت شد. کد یک‌بارمصرف در پنل مدیر نمایش داده می‌شود.'});
+}));
+app.post('/api/auth/verify-code',asyncRoute(async(req,res)=>{
+ const phone=normalizePhone(req.body.phone),code=String(req.body.code||'').trim();
+ if(!phone||!/^\\d{6}$/.test(code))return res.status(400).json({error:'شماره تلفن یا کد شش‌رقمی معتبر نیست.'});
+ const client=await pool.connect();
+ try{
   await client.query('BEGIN');
-  await client.query('SELECT pg_advisory_xact_lock($1)',[734829105]);
-  const count=await client.query('SELECT count(*)::int AS n FROM players');
-  const first=count.rows[0].n===0;
-  if(first&&(!process.env.ADMIN_BOOTSTRAP_KEY||req.body.admin_key!==process.env.ADMIN_BOOTSTRAP_KEY)){await client.query('ROLLBACK');return res.status(403).json({error:'ثبت‌نام نخستین مدیر نیازمند کلید راه‌اندازی مدیر است.'})}
-  if(!first&&req.body.admin_key){await client.query('ROLLBACK');return res.status(403).json({error:'ساخت مدیر جدید از این مسیر مجاز نیست.'})}
-  const q=await client.query('INSERT INTO players(username,password_hash,role,display_name) VALUES($1,$2,$3,$4) RETURNING id,username,role,display_name,created_at',[username,hash,first?'admin':'player',displayName]);
-  const p=q.rows[0];await client.query('COMMIT');res.status(201).json({token:tokenFor(p),player:p});
- }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'این نام کاربری قبلاً ثبت شده است.'});throw e}finally{client.release()}
+  const q=await client.query("SELECT * FROM phone_login_codes WHERE phone=$1 AND used_at IS NULL AND expires_at>now() ORDER BY id DESC LIMIT 1 FOR UPDATE",[phone]);
+  if(!q.rowCount){await client.query('ROLLBACK');return res.status(401).json({error:'کد ورود پیدا نشد یا منقضی شده است.'})}
+  const row=q.rows[0];
+  if(row.attempts>=5){await client.query("UPDATE phone_login_codes SET used_at=now() WHERE id=$1",[row.id]);await client.query('COMMIT');return res.status(429).json({error:'تعداد تلاش مجاز تمام شده؛ کد تازه درخواست کن.'})}
+  const expected=Buffer.from(row.code_hash,'hex'),actual=Buffer.from(codeDigest(code),'hex');
+  if(expected.length!==actual.length||!crypto.timingSafeEqual(expected,actual)){
+   const attempts=Number(row.attempts)+1;
+   await client.query('UPDATE phone_login_codes SET attempts=$2,used_at=CASE WHEN $2>=5 THEN now() ELSE used_at END WHERE id=$1',[row.id,attempts]);
+   await client.query('COMMIT');return res.status(401).json({error:attempts>=5?'تعداد تلاش مجاز تمام شد؛ کد تازه درخواست کن.':'کد ورود اشتباه است.'});
+  }
+  let p=(await client.query('SELECT id,username,role,display_name,phone FROM players WHERE phone=$1 FOR UPDATE',[phone])).rows[0];
+  if(!p){
+   const username='p'+phone.replace(/\\D/g,'').slice(-18),randomPassword=crypto.randomBytes(32).toString('hex'),passwordHash=await bcrypt.hash(randomPassword,12);
+   const created=await client.query("INSERT INTO players(username,password_hash,role,display_name,phone) VALUES($1,$2,'player',$3,$4) RETURNING id,username,role,display_name,phone",[username,passwordHash,row.display_name||'فرمانده',phone]);
+   p=created.rows[0];
+  }
+  await client.query('UPDATE phone_login_codes SET used_at=now() WHERE id=$1',[row.id]);
+  await client.query('UPDATE players SET last_seen_at=now() WHERE id=$1',[p.id]);
+  await client.query('COMMIT');res.json({token:tokenFor(p),player:p});
+ }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'این شماره قبلاً به حساب دیگری متصل شده است.'});throw e}finally{client.release()}
 }));
 app.post('/api/auth/login',asyncRoute(async(req,res)=>{
  const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||'');
@@ -89,6 +151,14 @@ app.post('/api/diplomacy/:id/respond',auth,asyncRoute(async(req,res)=>{
 }));
 app.get('/api/messages',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT m.id,m.channel,m.body,m.created_at,p.username,p.display_name,c.name_fa AS country_name FROM game_messages m JOIN players p ON p.id=m.player_id LEFT JOIN countries c ON c.id=m.country_id ORDER BY m.id DESC LIMIT 100');res.json({messages:q.rows.reverse()})}));
 app.post('/api/messages',auth,asyncRoute(async(req,res)=>{const body=String(req.body.body||'').trim(),channel=req.body.channel==='diplomacy'?'diplomacy':'global';if(!body||body.length>1000)return res.status(400).json({error:'متن پیام باید بین ۱ تا ۱۰۰۰ نویسه باشد.'});const c=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);const q=await pool.query('INSERT INTO game_messages(player_id,country_id,channel,body) VALUES($1,$2,$3,$4) RETURNING id,channel,body,created_at',[req.user.id,c.rows[0]?.id||null,channel,body]);res.status(201).json({message:q.rows[0]})}));
+app.get('/api/admin/login-codes',auth,admin,asyncRoute(async(req,res)=>{
+ const q=await pool.query("SELECT id,phone,code_value,display_name,created_at,expires_at,attempts FROM phone_login_codes WHERE used_at IS NULL AND expires_at>now() AND attempts<5 ORDER BY id DESC LIMIT 50");
+ res.json({codes:q.rows});
+}));
+app.post('/api/admin/login-codes/:id/revoke',auth,admin,asyncRoute(async(req,res)=>{
+ const q=await pool.query("UPDATE phone_login_codes SET used_at=now() WHERE id=$1 AND used_at IS NULL RETURNING id",[req.params.id]);
+ if(!q.rowCount)return res.status(404).json({error:'درخواست فعال پیدا نشد.'});res.json({ok:true});
+}));
 app.get('/api/admin/overview',auth,admin,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT (SELECT count(*)::int FROM players) players,(SELECT count(*)::int FROM countries WHERE owner_id IS NOT NULL) claimed,(SELECT status FROM world_state WHERE id=1) world_status");res.json(q.rows[0])}));
 app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=req.body.status;if(!['waiting','running','paused'].includes(status))return res.status(400).json({error:'وضعیت جهان نامعتبر است.'});if(status==='running'){const n=await pool.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');if(n.rows[0].n<2)return res.status(409).json({error:'برای آغاز جهان حداقل ۲ کشور باید انتخاب شده باشد.'})}const q=await pool.query('UPDATE world_state SET status=$1,updated_at=now() WHERE id=1 RETURNING *',[status]);res.json({world:q.rows[0]})}));
 
@@ -173,5 +243,5 @@ app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(e
 // Automatic hourly game turns. The world_state row lock prevents duplicate turns across instances.
 const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
 if(typeof tickTimer.unref==='function')tickTimer.unref();
-app.listen(PORT,()=>console.log('WWGD server listening on '+PORT));
+ensureAuthSchema().then(()=>app.listen(PORT,()=>console.log('WWGD server listening on '+PORT))).catch(e=>{console.error('Database auth migration failed:',e);process.exit(1)});
 process.on('SIGTERM',()=>pool.end().finally(()=>process.exit(0)));
