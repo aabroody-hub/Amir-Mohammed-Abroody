@@ -146,7 +146,7 @@ app.post('/api/economy/invest',auth,asyncRoute(async(req,res)=>{
  const kind=String(req.body.kind||'');const costs={factory:1000,farm:700,power_plant:1200,mine:900,research_lab:1500,oil_well:1100,steelworks:1800,electronics_factory:2500,consumer_factory:2100,chemical_plant:1900};if(!costs[kind])return res.status(400).json({error:'نوع سرمایه‌گذاری معتبر نیست.'});
  const client=await pool.connect();try{await client.query('BEGIN');const c=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!c.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا یک کشور انتخاب کن.'})}
  const id=c.rows[0].id;const e=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]);if(!e.rowCount||Number(e.rows[0].treasury)<costs[kind]){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه کافی نیست.'})}
- await client.query('UPDATE country_economy SET treasury=treasury-$2,industry_level=industry_level+CASE WHEN $3 IN ('factory','electronics_factory','consumer_factory','steelworks') THEN 1 ELSE 0 END,research_level=research_level+CASE WHEN $3='research_lab' THEN 1 ELSE 0 END,updated_at=now() WHERE country_id=$1',[id,costs[kind],kind]);
+ await client.query("UPDATE country_economy SET treasury=treasury-$2,industry_level=industry_level+CASE WHEN $3 IN ('factory','electronics_factory','consumer_factory','steelworks') THEN 1 ELSE 0 END,research_level=research_level+CASE WHEN $3='research_lab' THEN 1 ELSE 0 END,updated_at=now() WHERE country_id=$1",[id,costs[kind],kind]);
  await client.query('INSERT INTO country_buildings(country_id,building_type) VALUES($1,$2) ON CONFLICT(country_id,building_type) DO UPDATE SET level=country_buildings.level+1',[id,kind]);
  await client.query('INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES(\'investment\',$1,$2,jsonb_build_object(\'building\',$3,\'cost\',$4))',[id,req.user.id,kind,costs[kind]]);
  const updated=await client.query('SELECT treasury,industry_level,research_level FROM country_economy WHERE country_id=$1',[id]);await client.query('COMMIT');res.json({economy:updated.rows[0]});
@@ -223,58 +223,58 @@ async function runEconomicTick(){
   }
   if(world.status!=='running'){await client.query('ROLLBACK');return {ran:false,reason:'not_running'};}
   if(world.last_tick_at&&Date.now()-new Date(world.last_tick_at).getTime()<3600000){await client.query('ROLLBACK');return {ran:false,reason:'cooldown'};}
-  await client.query(\`
+  await client.query(`
    UPDATE country_economy e SET
     raw_materials=e.raw_materials+COALESCE((SELECT b.level*25 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='mine'),0),
     fuel=e.fuel+COALESCE((SELECT b.level*18 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='oil_well'),0),
     food=e.food+COALESCE((SELECT b.level*35 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='farm'),0)
-  \`);
-  await client.query(\`
+  `);
+  await client.query(`
    WITH power AS (
     SELECT e.country_id,LEAST(e.fuel,COALESCE((SELECT SUM(b.level)*12 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='power_plant'),0))::bigint AS consumed
     FROM country_economy e
    )
    UPDATE country_economy e SET fuel=e.fuel-power.consumed,energy=e.energy+power.consumed*2
    FROM power WHERE power.country_id=e.country_id
-  \`);
-  await client.query(\`
+  `);
+  await client.query(`
    UPDATE country_economy e SET
     machinery=e.machinery+LEAST(e.raw_materials,e.energy/2,COALESCE((SELECT SUM(b.level)*10 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='factory'),0)),
     raw_materials=e.raw_materials-LEAST(e.raw_materials,e.energy/2,COALESCE((SELECT SUM(b.level)*10 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='factory'),0)),
     energy=e.energy-LEAST(e.raw_materials,e.energy/2,COALESCE((SELECT SUM(b.level)*10 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='factory'),0))*2
-  \`);
-  await client.query(\`
+  `);
+  await client.query(`
    UPDATE country_economy e SET
     steel=e.steel+LEAST(e.raw_materials,e.energy/2,COALESCE((SELECT SUM(b.level)*12 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='steelworks'),0))*2,
     raw_materials=e.raw_materials-LEAST(e.raw_materials,e.energy/2,COALESCE((SELECT SUM(b.level)*12 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='steelworks'),0)),
     energy=e.energy-LEAST(e.raw_materials,e.energy/2,COALESCE((SELECT SUM(b.level)*12 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='steelworks'),0))*2
-  \`);
-  await client.query(\`
+  `);
+  await client.query(`
    UPDATE country_economy e SET
     electronics=e.electronics+LEAST(e.steel,e.energy,COALESCE((SELECT SUM(b.level)*5 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='electronics_factory'),0)),
     steel=e.steel-LEAST(e.steel,e.energy,COALESCE((SELECT SUM(b.level)*5 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='electronics_factory'),0)),
     energy=e.energy-LEAST(e.steel,e.energy,COALESCE((SELECT SUM(b.level)*5 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='electronics_factory'),0))
-  \`);
-  await client.query(\`
+  `);
+  await client.query(`
    UPDATE country_economy e SET
     consumer_goods=e.consumer_goods+LEAST(e.machinery,e.energy,COALESCE((SELECT SUM(b.level)*8 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='consumer_factory'),0)),
     machinery=e.machinery-LEAST(e.machinery,e.energy,COALESCE((SELECT SUM(b.level)*8 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='consumer_factory'),0)),
     energy=e.energy-LEAST(e.machinery,e.energy,COALESCE((SELECT SUM(b.level)*8 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='consumer_factory'),0))
-  \`);
-  await client.query(\`
+  `);
+  await client.query(`
    UPDATE country_economy e SET
     medicine=e.medicine+LEAST(e.raw_materials,e.energy,COALESCE((SELECT SUM(b.level)*3 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='chemical_plant'),0)),
     raw_materials=e.raw_materials-LEAST(e.raw_materials,e.energy,COALESCE((SELECT SUM(b.level)*3 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='chemical_plant'),0)),
     energy=e.energy-LEAST(e.raw_materials,e.energy,COALESCE((SELECT SUM(b.level)*3 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='chemical_plant'),0))
-  \`);
-  const changed=await client.query(\`
+  `);
+  const changed=await client.query(`
    UPDATE country_economy e SET
     treasury=e.treasury+GREATEST(0,FLOOR(e.population*e.tax_rate/100000))::bigint+e.industry_level*100,
     food=GREATEST(0,e.food-FLOOR(e.population/1000000)::bigint*8),
     energy=GREATEST(0,e.energy-e.industry_level*2),
     updated_at=now()
    RETURNING e.country_id
-  \`);
+  `);
   await client.query('UPDATE world_state SET last_tick_at=now(),updated_at=now() WHERE id=1');
   await client.query("INSERT INTO game_events(event_type,payload) VALUES('economic_tick',jsonb_build_object('countries_updated',$1,'ruleset','production-consumption-v1'))",[changed.rowCount]);
   await client.query('COMMIT');
