@@ -1,4 +1,5 @@
 name: Build Abroody Mafia APK
+# Rebuild with aligned Java 17 targets
 on:
   push:
     branches: [ abroody-mafia-android ]
