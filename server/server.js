@@ -217,6 +217,7 @@ app.get('/api/world',asyncRoute(async(req,res)=>{
  if(w.rows[0]?.status==='waiting'&&w.rows[0].start_at&&new Date(w.rows[0].start_at)<=new Date()&&c.rows[0].claimed>=10){const started=await pool.query("UPDATE world_state SET status='running',season_started_at=COALESCE(season_started_at,now()),season_ends_at=COALESCE(season_ends_at,now()+interval '30 days'),last_tick_at=now(),updated_at=now() WHERE id=1 AND status='waiting' AND start_at<=now() RETURNING id,status,start_at,updated_at,season_started_at,season_ends_at,season_finished_at");if(started.rowCount)w={rows:started.rows}}
  res.json({world:w.rows[0]||{status:'waiting'},countries:c.rows[0]});
 }));
+app.post('/api/presence/heartbeat',auth,asyncRoute(async(req,res)=>{await pool.query('UPDATE players SET last_seen_at=now() WHERE id=$1',[req.user.id]);res.json({ok:true,at:new Date().toISOString()})}));
 app.get('/api/world/atlas',asyncRoute(async(req,res)=>{
  const q=await pool.query(`SELECT c.id,c.name_fa,c.name_en,c.owner_id,p.display_name AS owner_name,
  CASE WHEN c.owner_id IS NULL THEN false ELSE COALESCE(p.last_seen_at>now()-interval '3 minutes',false) END AS online,
