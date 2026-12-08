@@ -481,8 +481,9 @@ app.put('/api/profile/avatar',auth,asyncRoute(async(req,res)=>{
 app.put('/api/profile',auth,asyncRoute(async(req,res)=>{const name=String(req.body.display_name||'').trim();if(name.length<2||name.length>80)return res.status(400).json({error:'نام نمایشی باید بین ۲ تا ۸۰ نویسه باشد.'});const q=await pool.query('UPDATE players SET display_name=$1 WHERE id=$2 RETURNING id,username,role,display_name,avatar_url,created_at',[name,req.user.id]);res.json({player:q.rows[0]})}));
 app.get('/api/leaderboard',asyncRoute(async(req,res)=>{const q=await pool.query(`SELECT c.id AS country_id,c.name_fa AS country_name,p.display_name,p.username,e.treasury,e.population,e.industry_level,e.research_level,m.land_readiness,m.air_readiness,m.naval_readiness,(e.treasury/100 + e.industry_level*500 + e.research_level*350 + m.land_readiness*15 + m.air_readiness*12 + m.naval_readiness*10)::bigint AS score FROM countries c JOIN players p ON p.id=c.owner_id JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY score DESC LIMIT 30`);res.json({leaders:q.rows})}));
 app.get('/api/events',asyncRoute(async(req,res)=>{const q=await pool.query(`SELECT g.id,g.event_type,g.payload,g.created_at,c.name_fa AS country_name,p.display_name FROM game_events g LEFT JOIN countries c ON c.id=g.country_id LEFT JOIN players p ON p.id=g.actor_player_id ORDER BY g.id DESC LIMIT 50`);res.json({events:q.rows})}));
-app.use(express.static(path.join(__dirname,'..'),{extensions:['html']}));
-app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'..','index.html')));
+const PUBLIC_DIR=path.join(__dirname,'public');
+app.use(express.static(PUBLIC_DIR,{extensions:['html']}));
+app.get('*',(req,res)=>res.sendFile(path.join(PUBLIC_DIR,'index.html')));
 app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:'خطای داخلی سرور رخ داد.'})});
 // Automatic game turns. The world_state row lock prevents duplicate turns across instances.
 const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
