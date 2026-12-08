@@ -87,7 +87,7 @@ async function renderAtlasGlobe(){
   const paths=svg.selectAll('.globe-country');
   function redraw(){spherePath.attr('d',path);gridPath.attr('d',path);paths.attr('d',path)}
   svg.call(d3.drag().on('drag',event=>{const r=projection.rotate();projection.rotate([r[0]+event.dx*.35,r[1]-event.dy*.35,r[2]]);redraw()}));
-  svg.call(d3.zoom().scaleExtent([.8,2.2]).on('zoom',event=>{projection.scale(205*event.transform.k);redraw()}));
+  svg.on('wheel',event=>{event.preventDefault();projection.scale(Math.max(160,Math.min(450,projection.scale()*(event.deltaY<0?1.08:.92))));redraw()},{passive:false});
   box.replaceChildren(svg.node());
  }catch(e){box.textContent='کره زمین در دسترس نیست؛ فهرست کشورها همچنان قابل استفاده است.'}
 }
@@ -105,11 +105,13 @@ async function loadAtlas(){
    const byName=new Map(atlasCountries.map(c=>[mapNameKey(c.name_en),c]));
    const aliases={'unitedstatesofamerica':'unitedstates','republicofkorea':'southkorea','korearepublicof':'southkorea','turkiye':'turkey'};
    const svg=d3.create('svg').attr('viewBox','0 0 '+width+' '+height).attr('role','img').attr('aria-label','اطلس تعاملی وضعیت کشورها');
-   svg.append('g').selectAll('path').data(features).join('path')
+   const mapLayer=svg.append('g');
+   mapLayer.selectAll('path').data(features).join('path')
     .attr('class',f=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;const c=byName.get(k);return 'world-country '+(c?(c.online?'is-online':c.owner_id?'is-owned':'is-selectable'):'')})
     .attr('d',path).style('cursor',f=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;return byName.has(k)?'pointer':'default'})
     .on('click',(event,f)=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;const c=byName.get(k);if(c)showAtlasCountry(c)})
     .append('title').text(f=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;const c=byName.get(k);return c?c.name_fa+' · '+c.activity_status:f.properties?.name||'کشور'});
+   svg.call(d3.zoom().scaleExtent([1,8]).on('zoom',event=>mapLayer.attr('transform',event.transform)));
    map.replaceChildren(svg.node());
   }else map.textContent='کتابخانه نقشه بارگذاری نشد؛ فهرست کشورها همچنان در دسترس است.';
   if(atlasCountries.length)showAtlasCountry(atlasCountries[0]);
