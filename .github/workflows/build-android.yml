@@ -1,0 +1,57 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      game_server_url:
+        description: 'آدرس HTTPS سرور فعال بازی (مثلاً https://your-game.onrender.com)'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate server URL and configure app
+        env:
+          GAME_SERVER_URL: ${{ inputs.game_server_url }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const value=process.env.GAME_SERVER_URL.trim();
+          const url=new URL(value);
+          if(url.protocol!=='https:') throw new Error('A public HTTPS game server URL is required.');
+          const config=JSON.parse(fs.readFileSync('capacitor.config.json','utf8'));
+          config.server={...(config.server||{}),url:url.origin,cleartext:false,allowNavigation:[url.hostname]};
+          fs.writeFileSync('capacitor.config.json',JSON.stringify(config,null,2)+'\\n');
+          NODE
+      - name: Install dependencies
+        run: npm install
+      - name: Add Android platform
+        run: npx cap add android
+      - name: Sync web app into Android project
+        run: npx cap sync android
+      - name: Generate branded launcher icon
+        run: node scripts/generate-android-icons.mjs
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-dominion-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
