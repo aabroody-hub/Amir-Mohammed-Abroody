@@ -487,7 +487,7 @@ app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(e
 // Automatic hourly game turns. The world_state row lock prevents duplicate turns across instances.
 const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
 if(typeof tickTimer.unref==='function')tickTimer.unref();
-ensureAuthSchema().then(resumeWorldAfterBoot).then(()=>app.listen(PORT,()=>console.log('WWGD server listening on '+PORT))).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
+ensureAuthSchema().then(resumeWorldAfterBoot).then(()=>app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT))).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
 async function stopServer(){
  try{await pool.query("UPDATE world_state SET resume_on_server_start=(status='running'),status=CASE WHEN status='running' THEN 'paused' ELSE status END,updated_at=now() WHERE id=1")}catch(e){console.error('Could not pause world on shutdown:',e.message)}
  await pool.end();process.exit(0);
