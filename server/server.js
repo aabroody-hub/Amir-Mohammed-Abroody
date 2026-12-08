@@ -680,7 +680,8 @@ app.use(express.static(PUBLIC_DIR,{extensions:['html']}));
 app.get('*',(req,res)=>res.sendFile(path.join(PUBLIC_DIR,'index.html')));
 app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:'خطای داخلی سرور رخ داد.'})});
 // Automatic game turns. The world_state row lock prevents duplicate turns across instances.
-const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);\nconst rankingTimer=setInterval(()=>runDailyRankings().catch(e=>console.error('Daily ranking failed:',e.message)),60000);\nif(typeof rankingTimer.unref==='function')rankingTimer.unref();
+const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
+const rankingTimer=setInterval(()=>runDailyRankings().catch(e=>console.error('Daily ranking failed:',e.message)),60000);\nif(typeof rankingTimer.unref==='function')rankingTimer.unref();
 if(typeof tickTimer.unref==='function')tickTimer.unref();
 ensureAuthSchema().then(resumeWorldAfterBoot).then(()=>app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT))).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
 async function stopServer(){
