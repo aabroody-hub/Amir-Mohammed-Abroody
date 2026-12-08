@@ -34,7 +34,7 @@ jobs:
           if(url.protocol!=='https:') throw new Error('A public HTTPS game server URL is required.');
           const config=JSON.parse(fs.readFileSync('capacitor.config.json','utf8'));
           config.server={...(config.server||{}),url:url.origin,cleartext:false,allowNavigation:[url.hostname]};
-          fs.writeFileSync('capacitor.config.json',JSON.stringify(config,null,2)+'\\n');
+          fs.writeFileSync('capacitor.config.json',JSON.stringify(config,null,2)+'\n');
           NODE
       - name: Install dependencies
         run: npm install
