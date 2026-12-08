@@ -614,7 +614,7 @@ app.get('/api/rankings/season',asyncRoute(async(req,res)=>{
  const wq=await pool.query("SELECT status,season_started_at,season_ends_at,season_finished_at FROM world_state WHERE id=1");
  const w=wq.rows[0]||{},started=w.season_started_at?new Date(w.season_started_at):null;
  const elapsed=started?Math.max(0,Math.floor((Date.now()-started.getTime())/86400000)):0;
- const day=Math.min(30,elapsed+1);
+ const day=started?Math.min(30,elapsed+1):0;
  const latest=await pool.query("SELECT COALESCE(MAX(season_day),0)::int AS day FROM daily_rankings");
  const d=Number(latest.rows[0].day);
  const [economy,military,global,overall,seasonLeaders,history]=await Promise.all([
