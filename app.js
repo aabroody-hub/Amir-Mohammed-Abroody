@@ -61,6 +61,13 @@ async function loadLoginCodes(){
  r.codes.forEach(c=>{const row=document.createElement('div');row.className='offer-row';const info=document.createElement('span');info.textContent=c.phone+' · '+(c.display_name||'بازیکن')+' · پایان اعتبار: '+new Date(c.expires_at).toLocaleTimeString('fa-IR');const code=document.createElement('b');code.textContent=c.code_value;code.dir='ltr';code.style.letterSpacing='3px';const revoke=document.createElement('button');revoke.className='secondary';revoke.textContent='باطل کردن';revoke.onclick=async()=>{try{await api('/admin/login-codes/'+c.id+'/revoke',{method:'POST',body:'{}'});await loadLoginCodes()}catch(e){alert(e.message)}};row.append(info,code,revoke);box.append(row)});
  }catch(e){box.textContent=e.message}
 }
+async function loadAdminWars(){
+ const box=$('#adminWars');if(!box)return;
+ try{const r=await api('/admin/wars');box.innerHTML='';if(!r.wars.length){box.textContent='جنگ باز یا در انتظاری وجود ندارد.';return}
+ r.wars.forEach(w=>{const row=document.createElement('div');row.className='offer-row';const info=document.createElement('span');info.textContent='#'+w.id+' · '+w.attacker_name+' ← '+w.defender_name+' · '+(w.status==='active'?'در جریان':'در انتظار پاسخ')+' · دور '+w.round_no+'/۳ · '+w.attacker_points+' - '+w.defender_points;const b=document.createElement('button');b.className='secondary';b.textContent='پایان دادن به جنگ';b.onclick=async()=>{if(!confirm('این جنگ خاتمه یابد؟'))return;try{await api('/admin/wars/'+w.id+'/end',{method:'POST',body:'{}'});await loadAdminWars()}catch(e){alert(e.message)}};row.append(info,b);box.append(row)})
+ }catch(e){box.textContent=e.message}
+}
+$('#refreshAdminWars')?.addEventListener('click',loadAdminWars);
 async function loadAdmin(){if(!player||player.role!=='admin')return;try{const s=await api('/admin/overview');$('#adminStats').textContent='بازیکنان: '+s.players+' · کشورهای انتخاب‌شده: '+s.claimed+' · وضعیت جهان: '+s.world_status;await loadLoginCodes()}catch(e){$('#adminStats').textContent=e.message}}
 $('#refreshLoginCodes')?.addEventListener('click',loadLoginCodes);
 setInterval(()=>{if(player&&player.role==='admin'&&$('#admin').classList.contains('active'))loadLoginCodes()},10000);
