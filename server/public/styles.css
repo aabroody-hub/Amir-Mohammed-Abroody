@@ -277,3 +277,11 @@ footer .creator-credit b{color:#d8e7f2;letter-spacing:.3px}
 .daily-subsection p,.daily-history p{font-size:12px;line-height:1.8;margin:5px 0;color:#d0dce6}
 .daily-history{padding:10px 0 24px}
 @media(max-width:600px){.atlas-country-list{grid-template-columns:1fr}.atlas-detail-grid,.daily-resource-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.atlas-country-row{padding:10px}}
+
+
+.atlas-globe{display:flex;justify-content:center;align-items:center;min-height:260px;background:radial-gradient(ellipse at 50% 45%,#17405b,#06111e 76%);touch-action:pan-y}
+.atlas-globe svg{display:block;width:min(100%,620px);height:auto;cursor:grab;touch-action:pan-y}
+.atlas-globe svg:active{cursor:grabbing}
+.globe-country{stroke:#8fb2c4;stroke-width:.55;vector-effect:non-scaling-stroke;cursor:pointer}
+.globe-country.free{fill:#326b7b}.globe-country.owned{fill:#94643d}.globe-country.online{fill:#2b9b86;stroke:#b5f4df;stroke-width:1}
+.atlas-map{touch-action:pan-y}
