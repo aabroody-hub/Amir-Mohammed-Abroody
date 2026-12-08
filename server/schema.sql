@@ -10,6 +10,7 @@ ALTER TABLE players ADD COLUMN IF NOT EXISTS display_name varchar(80);
 ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar_url text;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS last_seen_at timestamptz;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS phone varchar(20);
+ALTER TABLE players ADD COLUMN IF NOT EXISTS is_banned boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX IF NOT EXISTS players_phone_unique_idx ON players(phone) WHERE phone IS NOT NULL;
 CREATE TABLE IF NOT EXISTS admin_owner(
  id smallint PRIMARY KEY CHECK(id=1),
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS world_state (
 );
 ALTER TABLE world_state ADD COLUMN IF NOT EXISTS last_tick_at timestamptz;
 ALTER TABLE world_state ADD COLUMN IF NOT EXISTS resume_on_server_start boolean NOT NULL DEFAULT false;
+ALTER TABLE world_state ADD COLUMN IF NOT EXISTS turn_interval_minutes smallint NOT NULL DEFAULT 60 CHECK(turn_interval_minutes BETWEEN 5 AND 240);
 INSERT INTO world_state(id,status) VALUES(1,'waiting') ON CONFLICT(id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS country_economy (
  country_id smallint PRIMARY KEY REFERENCES countries(id) ON DELETE CASCADE,
