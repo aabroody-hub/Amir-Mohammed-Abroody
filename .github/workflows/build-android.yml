@@ -26,24 +26,30 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Validate server URL and configure app
+      - name: Prepare locally bundled game and API endpoint
         env:
           GAME_SERVER_URL: ${{ inputs.game_server_url || 'https://zooming-friendship-production-c69049e5.up.railway.app' }}
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const value=process.env.GAME_SERVER_URL.trim();
-          const url=new URL(value);
-          if(url.protocol!=='https:') throw new Error('A public HTTPS game server URL is required.');
-          const config=JSON.parse(fs.readFileSync('capacitor.config.json','utf8'));
-          config.server={...(config.server||{}),url:url.origin,cleartext:false,allowNavigation:[url.hostname]};
-          fs.writeFileSync('capacitor.config.json',JSON.stringify(config,null,2)+'\n');
+          import path from 'node:path';
+          const base=new URL(process.env.GAME_SERVER_URL.trim());
+          if(base.protocol!=='https:') throw new Error('A public HTTPS game server URL is required.');
+          fs.mkdirSync('mobile/public',{recursive:true});
+          fs.cpSync('server/public','mobile/public',{recursive:true});
+          const appPath='mobile/public/app.js';
+          let app=fs.readFileSync(appPath,'utf8');
+          if(!app.includes("const API='/api';")) throw new Error('Expected API endpoint declaration was not found.');
+          app=app.replace("const API='/api';",`const API='${base.origin}/api';`);
+          fs.writeFileSync(appPath,app);
+          const htmlPath='mobile/public/index.html';
+          if(!fs.existsSync(htmlPath)) throw new Error('Game index.html is missing.');
           NODE
       - name: Install dependencies
         run: npm install
       - name: Add Android platform
         run: npx cap add android
-      - name: Sync web app into Android project
+      - name: Sync locally bundled game into Android
         run: npx cap sync android
       - name: Generate branded launcher icon
         run: node scripts/generate-android-icons.mjs
@@ -53,7 +59,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: global-dominion-android-apk
+          name: global-dominion-android-local-app
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
