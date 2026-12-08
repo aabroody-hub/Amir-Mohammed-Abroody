@@ -1,0 +1,15 @@
+{
+  "appId": "com.abroody.globaldominion",
+  "appName": "فرماندهی جهان",
+  "webDir": "server/public",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false,
+    "allowNavigation": []
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
