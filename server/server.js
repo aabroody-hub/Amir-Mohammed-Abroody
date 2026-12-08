@@ -25,10 +25,24 @@ async function ensureAuthSchema(){
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS electronics bigint NOT NULL DEFAULT 0 CHECK(electronics>=0);
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS consumer_goods bigint NOT NULL DEFAULT 0 CHECK(consumer_goods>=0);
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS medicine bigint NOT NULL DEFAULT 0 CHECK(medicine>=0);
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS oil bigint NOT NULL DEFAULT 0 CHECK(oil>=0);
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS gas bigint NOT NULL DEFAULT 0 CHECK(gas>=0);
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS uranium bigint NOT NULL DEFAULT 0 CHECK(uranium>=0);
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS gold bigint NOT NULL DEFAULT 0 CHECK(gold>=0);
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS diamonds bigint NOT NULL DEFAULT 0 CHECK(diamonds>=0);
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS aluminum bigint NOT NULL DEFAULT 0 CHECK(aluminum>=0);
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS iron bigint NOT NULL DEFAULT 0 CHECK(iron>=0);
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS copper bigint NOT NULL DEFAULT 0 CHECK(copper>=0);
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS income_per_turn bigint NOT NULL DEFAULT 0;
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS expenses_per_turn bigint NOT NULL DEFAULT 0;
+  CREATE TABLE IF NOT EXISTS country_resource_deposits(country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,resource_type varchar(20) NOT NULL CHECK(resource_type IN ('oil','gas','uranium','gold','diamonds','aluminum','iron','copper')),reserve bigint NOT NULL CHECK(reserve>=0),production_per_turn integer NOT NULL CHECK(production_per_turn>=0),PRIMARY KEY(country_id,resource_type));
+  CREATE TABLE IF NOT EXISTS country_military_units(country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,unit_type varchar(24) NOT NULL,branch varchar(12) NOT NULL CHECK(branch IN ('land','air','naval','missile','defense')),quantity bigint NOT NULL DEFAULT 0 CHECK(quantity>=0),maintenance_per_turn bigint NOT NULL DEFAULT 0 CHECK(maintenance_per_turn>=0),combat_power integer NOT NULL DEFAULT 1 CHECK(combat_power>0),updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(country_id,unit_type));
+  CREATE TABLE IF NOT EXISTS country_bulletins(id bigserial PRIMARY KEY,country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,author_player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,category varchar(20) NOT NULL DEFAULT 'tip' CHECK(category IN ('tip','announcement','trade','diplomacy','security')),title varchar(100) NOT NULL,body varchar(1000) NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+  CREATE INDEX IF NOT EXISTS country_bulletins_created_idx ON country_bulletins(created_at DESC);
   ALTER TABLE country_buildings DROP CONSTRAINT IF EXISTS country_buildings_building_type_check;
   ALTER TABLE country_buildings ADD CONSTRAINT country_buildings_building_type_check CHECK(building_type IN ('factory','farm','power_plant','mine','research_lab','oil_well','steelworks','electronics_factory','consumer_factory','chemical_plant'));
   ALTER TABLE trade_offers DROP CONSTRAINT IF EXISTS trade_offers_resource_type_check;
-  ALTER TABLE trade_offers ADD CONSTRAINT trade_offers_resource_type_check CHECK(resource_type IN ('food','energy','fuel','raw_materials','steel','machinery','electronics','consumer_goods','medicine'));
+  ALTER TABLE trade_offers ADD CONSTRAINT trade_offers_resource_type_check CHECK(resource_type IN ('food','energy','fuel','raw_materials','steel','machinery','electronics','consumer_goods','medicine','oil','gas','uranium','gold','diamonds','aluminum','iron','copper'));
   CREATE UNIQUE INDEX IF NOT EXISTS players_phone_unique_idx ON players(phone) WHERE phone IS NOT NULL;
   CREATE TABLE IF NOT EXISTS admin_owner(id smallint PRIMARY KEY CHECK(id=1),player_id bigint UNIQUE REFERENCES players(id) ON DELETE RESTRICT,claimed_at timestamptz);
   INSERT INTO admin_owner(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
@@ -154,13 +168,29 @@ app.post('/api/countries/claim',auth,asyncRoute(async(req,res)=>{
  const own=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(own.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'هر بازیکن فقط می‌تواند مالک یک کشور باشد.'})}
  const q=await client.query('UPDATE countries SET owner_id=$1,claimed_at=now() WHERE id=$2 AND owner_id IS NULL RETURNING id,name_fa,name_en',[req.user.id,id]);
  if(!q.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'این کشور قبلاً انتخاب شده یا وجود ندارد.'})}
- await client.query('INSERT INTO country_economy(country_id) VALUES($1) ON CONFLICT DO NOTHING',[id]);
+ await client.query('INSERT INTO country_economy(country_id,steel,machinery,electronics,consumer_goods,medicine) VALUES($1,120,45,30,25,10) ON CONFLICT DO NOTHING',[id]);
  await client.query('INSERT INTO country_military(country_id) VALUES($1) ON CONFLICT DO NOTHING',[id]);
- await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('country_claimed',$1,$2,jsonb_build_object('country_name',$3))",[id,req.user.id,q.rows[0].name_fa]);
+ const units=[['infantry','land',150,1,1],['tank','land',8,8,8],['artillery','land',4,6,7],['fighter','air',4,12,14],['bomber','air',1,15,18],['frigate','naval',1,20,20],['submarine','naval',0,22,24],['missile','missile',6,5,12],['air_defense','defense',2,10,16]];
+ for(const [type,branch,quantity,maintenance,power] of units) await client.query('INSERT INTO country_military_units(country_id,unit_type,branch,quantity,maintenance_per_turn,combat_power) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(country_id,unit_type) DO NOTHING',[id,type,branch,quantity,maintenance,power]);
+ const resourceTypes=['oil','gas','uranium','gold','diamonds','aluminum','iron','copper'],indexes=[(id-1)%8,(id+2)%8,(id+5)%8];
+ for(let n=0;n<indexes.length;n++){const type=resourceTypes[indexes[n]],reserve=7000+((id*791+n*1301)%6000),production=12+((id*13+n*7)%28);await client.query('INSERT INTO country_resource_deposits(country_id,resource_type,reserve,production_per_turn) VALUES($1,$2,$3,$4) ON CONFLICT(country_id,resource_type) DO NOTHING',[id,type,reserve,production]);}
+ await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('country_claimed',$1,$2,jsonb_build_object('country_name',$3::text))",[id,req.user.id,q.rows[0].name_fa]);
  await client.query('COMMIT');res.status(201).json({country:q.rows[0]});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
 app.get('/api/me/country',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,e.*,m.land_readiness,m.air_readiness,m.naval_readiness,m.defense_research FROM countries c LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id WHERE c.owner_id=$1',[req.user.id]);res.json({country:q.rows[0]||null})}));
+app.get('/api/economy/overview',auth,asyncRoute(async(req,res)=>{
+ const c=await pool.query('SELECT id,name_fa FROM countries WHERE owner_id=$1',[req.user.id]);
+ if(!c.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});
+ const id=c.rows[0].id;
+ await pool.query(`UPDATE country_economy e SET income_per_turn=FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE((SELECT SUM(LEAST(d.reserve,d.production_per_turn)*CASE d.resource_type WHEN 'oil' THEN 18 WHEN 'gas' THEN 12 WHEN 'uranium' THEN 80 WHEN 'gold' THEN 55 WHEN 'diamonds' THEN 95 WHEN 'aluminum' THEN 10 WHEN 'iron' THEN 8 WHEN 'copper' THEN 12 ELSE 0 END) FROM country_resource_deposits d WHERE d.country_id=e.country_id),0),expenses_per_turn=e.industry_level*20+COALESCE((SELECT SUM(u.quantity*u.maintenance_per_turn) FROM country_military_units u WHERE u.country_id=e.country_id),0) WHERE e.country_id=$1`,[id]);
+ const [economy,deposits,buildings]=await Promise.all([
+  pool.query('SELECT * FROM country_economy WHERE country_id=$1',[id]),
+  pool.query('SELECT resource_type,reserve,production_per_turn FROM country_resource_deposits WHERE country_id=$1 ORDER BY resource_type',[id]),
+  pool.query('SELECT building_type,level FROM country_buildings WHERE country_id=$1 ORDER BY building_type',[id])
+ ]);
+ res.json({country:c.rows[0],economy:economy.rows[0],deposits:deposits.rows,buildings:buildings.rows});
+}));
 app.post('/api/economy/invest',auth,asyncRoute(async(req,res)=>{
  const kind=String(req.body.kind||'');const costs={factory:1000,farm:700,power_plant:1200,mine:900,research_lab:1500,oil_well:1100,steelworks:1800,electronics_factory:2500,consumer_factory:2100,chemical_plant:1900};if(!costs[kind])return res.status(400).json({error:'نوع سرمایه‌گذاری معتبر نیست.'});
  const client=await pool.connect();try{await client.query('BEGIN');const c=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!c.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا یک کشور انتخاب کن.'})}
@@ -239,7 +269,8 @@ app.post('/api/wars/:id/engage',auth,asyncRoute(async(req,res)=>{
   const readiness=Number(military.rows[0]?.readiness||0),cost=600+readiness*10;
   const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[countryId]);
   if(Number(funds.rows[0]?.treasury||0)<cost){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه برای این عملیات کافی نیست.'})}
-  const score=readiness+crypto.randomInt(0,16);
+  const force=await client.query('SELECT COALESCE(SUM(quantity*combat_power),0)::bigint AS power FROM country_military_units WHERE country_id=$1 AND branch=$2',[countryId,branch]);
+  const score=readiness+Math.min(80,Math.floor(Number(force.rows[0]?.power||0)/10))+crypto.randomInt(0,16);
   await client.query('UPDATE country_economy SET treasury=treasury-$2,updated_at=now() WHERE country_id=$1',[countryId,cost]);
   await client.query('UPDATE country_military SET '+fields[branch]+'=GREATEST(0,'+fields[branch]+'-1),updated_at=now() WHERE country_id=$1',[countryId]);
   const attackerPoints=Number(war.attacker_points)+(side==='attacker'?score:0),defenderPoints=Number(war.defender_points)+(side==='defender'?score:0);
@@ -263,6 +294,26 @@ app.post('/api/wars/:id/engage',auth,asyncRoute(async(req,res)=>{
   }
   await client.query('COMMIT');res.json({war:result,score,round_complete:roundComplete});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}));
+app.get('/api/bulletins',asyncRoute(async(req,res)=>{
+ const q=await pool.query(`SELECT b.id,b.category,b.title,b.body,b.created_at,c.name_fa AS country_name,p.display_name FROM country_bulletins b JOIN countries c ON c.id=b.country_id JOIN players p ON p.id=b.author_player_id ORDER BY b.created_at DESC LIMIT 60`);
+ res.json({bulletins:q.rows});
+}));
+app.post('/api/bulletins',auth,asyncRoute(async(req,res)=>{
+ const title=String(req.body.title||'').trim().slice(0,100),body=String(req.body.body||'').trim(),category=String(req.body.category||'tip');
+ if(title.length<3||body.length<8||body.length>1000)return res.status(400).json({error:'عنوان باید حداقل ۳ و متن بین ۸ تا ۱۰۰۰ نویسه باشد.'});
+ if(!['tip','announcement','trade','diplomacy','security'].includes(category))return res.status(400).json({error:'دسته‌بندی تابلو معتبر نیست.'});
+ const country=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);
+ if(!country.rowCount)return res.status(409).json({error:'برای انتشار پیام در تابلوی کشورها ابتدا کشور خود را انتخاب کن.'});
+ const recent=await pool.query("SELECT count(*)::int AS n FROM country_bulletins WHERE author_player_id=$1 AND created_at>now()-interval '24 hours'",[req.user.id]);
+ if(recent.rows[0].n>=5)return res.status(429).json({error:'هر کشور در ۲۴ ساعت حداکثر ۵ پیام می‌تواند منتشر کند.'});
+ const q=await pool.query('INSERT INTO country_bulletins(country_id,author_player_id,category,title,body) VALUES($1,$2,$3,$4,$5) RETURNING id,category,title,body,created_at',[country.rows[0].id,req.user.id,category,title,body]);
+ res.status(201).json({bulletin:q.rows[0]});
+}));
+app.delete('/api/admin/bulletins/:id',auth,admin,asyncRoute(async(req,res)=>{
+ const q=await pool.query('DELETE FROM country_bulletins WHERE id=$1 RETURNING id',[req.params.id]);
+ if(!q.rowCount)return res.status(404).json({error:'پیام پیدا نشد.'});
+ res.json({ok:true});
 }));
 app.get('/api/messages',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT m.id,m.channel,m.body,m.created_at,p.username,p.display_name,c.name_fa AS country_name FROM game_messages m JOIN players p ON p.id=m.player_id LEFT JOIN countries c ON c.id=m.country_id ORDER BY m.id DESC LIMIT 100');res.json({messages:q.rows.reverse()})}));
 app.post('/api/messages',auth,asyncRoute(async(req,res)=>{const body=String(req.body.body||'').trim(),channel=req.body.channel==='diplomacy'?'diplomacy':'global';if(!body||body.length>1000)return res.status(400).json({error:'متن پیام باید بین ۱ تا ۱۰۰۰ نویسه باشد.'});const c=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);const q=await pool.query('INSERT INTO game_messages(player_id,country_id,channel,body) VALUES($1,$2,$3,$4) RETURNING id,channel,body,created_at',[req.user.id,c.rows[0]?.id||null,channel,body]);res.status(201).json({message:q.rows[0]})}));
@@ -355,7 +406,7 @@ app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=
 app.get('/api/trade/offers',auth,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT o.id,o.resource_type,o.quantity,o.unit_price,o.status,o.created_at,c.name_fa AS seller_country FROM trade_offers o JOIN countries c ON c.id=o.seller_country_id WHERE o.status='open' ORDER BY o.created_at DESC LIMIT 100");res.json({offers:q.rows})}));
 app.post('/api/trade/offers',auth,asyncRoute(async(req,res)=>{
  const resource=String(req.body.resource_type||''),quantity=Number(req.body.quantity),price=Number(req.body.unit_price);
- if(!['food','energy','fuel','raw_materials','steel','machinery','electronics','consumer_goods','medicine'].includes(resource)||!Number.isSafeInteger(quantity)||quantity<1||!Number.isSafeInteger(price)||price<1||price>100000000)return res.status(400).json({error:'مشخصات پیشنهاد معامله معتبر نیست.'});
+ if(!['food','energy','fuel','raw_materials','steel','machinery','electronics','consumer_goods','medicine','oil','gas','uranium','gold','diamonds','aluminum','iron','copper'].includes(resource)||!Number.isSafeInteger(quantity)||quantity<1||!Number.isSafeInteger(price)||price<1||price>100000000)return res.status(400).json({error:'مشخصات پیشنهاد معامله معتبر نیست.'});
  const client=await pool.connect();try{await client.query('BEGIN');const own=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!own.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'})}
  const id=own.rows[0].id;const stock=await client.query('SELECT '+resource+' AS amount FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]);if(!stock.rowCount||Number(stock.rows[0].amount)<quantity){await client.query('ROLLBACK');return res.status(400).json({error:'موجودی این منبع کافی نیست.'})}
  await client.query('UPDATE country_economy SET '+resource+'='+resource+'-$2,updated_at=now() WHERE country_id=$1',[id,quantity]);
@@ -445,12 +496,32 @@ async function runEconomicTick(){
     energy=e.energy-LEAST(e.raw_materials,e.energy,COALESCE((SELECT SUM(b.level)*3 FROM country_buildings b WHERE b.country_id=e.country_id AND b.building_type='chemical_plant'),0))
   `);
   const changed=await client.query(`
+   WITH production AS (
+    SELECT country_id,
+     SUM(CASE WHEN resource_type='oil' THEN LEAST(reserve,production_per_turn) ELSE 0 END)::bigint AS oil,
+     SUM(CASE WHEN resource_type='gas' THEN LEAST(reserve,production_per_turn) ELSE 0 END)::bigint AS gas,
+     SUM(CASE WHEN resource_type='uranium' THEN LEAST(reserve,production_per_turn) ELSE 0 END)::bigint AS uranium,
+     SUM(CASE WHEN resource_type='gold' THEN LEAST(reserve,production_per_turn) ELSE 0 END)::bigint AS gold,
+     SUM(CASE WHEN resource_type='diamonds' THEN LEAST(reserve,production_per_turn) ELSE 0 END)::bigint AS diamonds,
+     SUM(CASE WHEN resource_type='aluminum' THEN LEAST(reserve,production_per_turn) ELSE 0 END)::bigint AS aluminum,
+     SUM(CASE WHEN resource_type='iron' THEN LEAST(reserve,production_per_turn) ELSE 0 END)::bigint AS iron,
+     SUM(CASE WHEN resource_type='copper' THEN LEAST(reserve,production_per_turn) ELSE 0 END)::bigint AS copper,
+     SUM(LEAST(reserve,production_per_turn)*CASE resource_type WHEN 'oil' THEN 18 WHEN 'gas' THEN 12 WHEN 'uranium' THEN 80 WHEN 'gold' THEN 55 WHEN 'diamonds' THEN 95 WHEN 'aluminum' THEN 10 WHEN 'iron' THEN 8 WHEN 'copper' THEN 12 ELSE 0 END)::bigint AS market_value
+    FROM country_resource_deposits GROUP BY country_id
+   ), exhausted AS (
+    UPDATE country_resource_deposits d SET reserve=GREATEST(0,d.reserve-LEAST(d.reserve,d.production_per_turn)) RETURNING d.country_id
+   ), maintenance AS (SELECT country_id,SUM(quantity*maintenance_per_turn)::bigint AS cost FROM country_military_units GROUP BY country_id)
    UPDATE country_economy e SET
-    treasury=e.treasury+GREATEST(0,FLOOR(e.population*e.tax_rate/100000))::bigint+e.industry_level*100,
-    food=GREATEST(0,e.food-FLOOR(e.population/1000000)::bigint*8),
-    energy=GREATEST(0,e.energy-e.industry_level*2),
-    updated_at=now()
-   RETURNING e.country_id
+    oil=e.oil+COALESCE(p.oil,0),gas=e.gas+COALESCE(p.gas,0),uranium=e.uranium+COALESCE(p.uranium,0),
+    gold=e.gold+COALESCE(p.gold,0),diamonds=e.diamonds+COALESCE(p.diamonds,0),aluminum=e.aluminum+COALESCE(p.aluminum,0),
+    iron=e.iron+COALESCE(p.iron,0),copper=e.copper+COALESCE(p.copper,0),
+    income_per_turn=GREATEST(0,FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE(p.market_value,0)),
+    expenses_per_turn=COALESCE(m.cost,0)+e.industry_level*20,
+    treasury=GREATEST(0,e.treasury+FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE(p.market_value,0)-COALESCE(m.cost,0)-e.industry_level*20),
+    food=GREATEST(0,e.food-FLOOR(e.population/1000000)::bigint*8),energy=GREATEST(0,e.energy-e.industry_level*2),updated_at=now()
+   FROM production p LEFT JOIN maintenance m ON m.country_id=p.country_id
+   LEFT JOIN (SELECT count(*) AS rows_changed FROM exhausted) x ON true
+   WHERE e.country_id=p.country_id RETURNING e.country_id
   `);
   await client.query('UPDATE world_state SET last_tick_at=now(),updated_at=now() WHERE id=1');
   await client.query("INSERT INTO game_events(event_type,payload) VALUES('economic_tick',jsonb_build_object('countries_updated',$1,'ruleset','production-consumption-v1'))",[changed.rowCount]);
@@ -465,6 +536,40 @@ app.post('/api/admin/tick',auth,admin,asyncRoute(async(req,res)=>{
  res.json({ok:true,countries_updated:result.countries_updated});
 }));
 
+const MILITARY_CATALOG={
+ infantry:{label:'نیروی پیاده',branch:'land',price:45,steel:0,electronics:0,fuel:0,maintenance:1,power:1},
+ tank:{label:'تانک',branch:'land',price:720,steel:5,electronics:0,fuel:2,maintenance:8,power:8},
+ artillery:{label:'توپخانه',branch:'land',price:880,steel:6,electronics:1,fuel:1,maintenance:6,power:7},
+ fighter:{label:'جنگنده',branch:'air',price:1850,steel:6,electronics:5,fuel:3,maintenance:12,power:14},
+ bomber:{label:'بمب‌افکن',branch:'air',price:2450,steel:8,electronics:7,fuel:4,maintenance:15,power:18},
+ frigate:{label:'ناوچه',branch:'naval',price:3100,steel:12,electronics:6,fuel:5,maintenance:20,power:20},
+ submarine:{label:'زیردریایی',branch:'naval',price:3600,steel:14,electronics:8,fuel:6,maintenance:22,power:24},
+ missile:{label:'موشک راهبردی',branch:'missile',price:1250,steel:3,electronics:3,fuel:2,maintenance:5,power:12},
+ air_defense:{label:'سامانه پدافند',branch:'defense',price:2200,steel:8,electronics:6,fuel:2,maintenance:10,power:16}
+};
+app.get('/api/military/units',auth,asyncRoute(async(req,res)=>{
+ const c=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);
+ if(!c.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});
+ const q=await pool.query('SELECT unit_type,branch,quantity,maintenance_per_turn,combat_power FROM country_military_units WHERE country_id=$1 ORDER BY branch,unit_type',[c.rows[0].id]);
+ res.json({units:q.rows,catalog:Object.entries(MILITARY_CATALOG).map(([unit_type,v])=>({unit_type,...v}))});
+}));
+app.post('/api/military/purchase',auth,asyncRoute(async(req,res)=>{
+ const type=String(req.body.unit_type||''),quantity=Number(req.body.quantity||1),item=MILITARY_CATALOG[type];
+ if(!item||!Number.isInteger(quantity)||quantity<1||quantity>100)return res.status(400).json({error:'نوع یا تعداد تجهیزات معتبر نیست؛ تعداد باید بین ۱ تا ۱۰۰ باشد.'});
+ const total={treasury:item.price*quantity,steel:item.steel*quantity,electronics:item.electronics*quantity,fuel:item.fuel*quantity};
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const c=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);
+  if(!c.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'})}
+  const id=c.rows[0].id,e=await client.query('SELECT treasury,steel,electronics,fuel FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]),stock=e.rows[0];
+  if(Number(stock.treasury)<total.treasury||Number(stock.steel)<total.steel||Number(stock.electronics)<total.electronics||Number(stock.fuel)<total.fuel){await client.query('ROLLBACK');return res.status(400).json({error:'منابع کافی نیست. هزینه: '+total.treasury+' اعتبار، '+total.steel+' فولاد، '+total.electronics+' الکترونیک و '+total.fuel+' سوخت.'})}
+  await client.query('UPDATE country_economy SET treasury=treasury-$2,steel=steel-$3,electronics=electronics-$4,fuel=fuel-$5,updated_at=now() WHERE country_id=$1',[id,total.treasury,total.steel,total.electronics,total.fuel]);
+  const q=await client.query(`INSERT INTO country_military_units(country_id,unit_type,branch,quantity,maintenance_per_turn,combat_power) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(country_id,unit_type) DO UPDATE SET quantity=country_military_units.quantity+EXCLUDED.quantity,updated_at=now() RETURNING unit_type,quantity`,[id,type,item.branch,quantity,item.maintenance,item.power]);
+  await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('military_purchase',$1,$2,jsonb_build_object('unit_type',$3::text,'quantity',$4::int,'cost',$5::bigint))",[id,req.user.id,type,quantity,total.treasury]);
+  await client.query('COMMIT');res.status(201).json({unit:q.rows[0],cost:total});
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
+}));
 app.post('/api/military/upgrade',auth,asyncRoute(async(req,res)=>{const branch=String(req.body.branch||'');const fields={land:'land_readiness',air:'air_readiness',naval:'naval_readiness'};if(!fields[branch])return res.status(400).json({error:'شاخه نیرو معتبر نیست.'});const client=await pool.connect();try{await client.query('BEGIN');const own=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!own.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'})}const id=own.rows[0].id;const m=await client.query('SELECT '+fields[branch]+' AS readiness FROM country_military WHERE country_id=$1 FOR UPDATE',[id]);const current=Number(m.rows[0]?.readiness||0);if(current>=100){await client.query('ROLLBACK');return res.status(409).json({error:'آمادگی این نیرو به سقف ۱۰۰ رسیده است.'})}const cost=800+current*20;const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]);if(Number(funds.rows[0]?.treasury||0)<cost){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه کافی نیست؛ هزینه ارتقا '+cost+' است.'})}const next=Math.min(100,current+5);await client.query('UPDATE country_economy SET treasury=treasury-$2,updated_at=now() WHERE country_id=$1',[id,cost]);const updated=await client.query('UPDATE country_military SET '+fields[branch]+'=$2,updated_at=now() WHERE country_id=$1 RETURNING land_readiness,air_readiness,naval_readiness',[id,next]);await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('military_upgrade',$1,$2,jsonb_build_object('branch',$3,'readiness',$4,'cost',$5))",[id,req.user.id,branch,next,cost]);await client.query('COMMIT');res.json({military:updated.rows[0],cost})}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}}));
 app.put('/api/profile/avatar',auth,asyncRoute(async(req,res)=>{
  const data=String(req.body.avatar_data||'');
