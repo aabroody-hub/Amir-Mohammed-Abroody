@@ -1,0 +1,8 @@
+# Local secrets and runtime files
+.env
+.env.*
+!.env.example
+!server/.env.example
+node_modules/
+*.log
+.DS_Store

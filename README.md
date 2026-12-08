@@ -37,13 +37,15 @@ The map geometry is served from the public `world-atlas` CDN and is based on Nat
 Requirements: Node.js 20+ and PostgreSQL.
 
 1. From the repository root, run `cd server && npm install`.
-2. Configure `DATABASE_URL` with the PostgreSQL connection string.
-3. Configure `JWT_SECRET` with at least 32 random bytes.
-4. Configure `ADMIN_BOOTSTRAP_KEY` with a long private one-time registration key.
-5. Apply `server/schema.sql` once to a fresh database.
-6. Run `npm start` from the `server/` directory.
+2. Copy `.env.example` to `.env` and set `DATABASE_URL`, `JWT_SECRET`, and `ADMIN_BOOTSTRAP_KEY`.
+3. Run `npm run db:init` once to create/update the schema and seed the 30 countries.
+4. Run `npm start` from the `server/` directory. The server loads `.env` automatically.
 
 The first account must provide the private `ADMIN_BOOTSTRAP_KEY` and a phone number; it permanently claims the single administrator slot in PostgreSQL. Later accounts cannot become administrators even if they know that key. Phone login requests create six-digit codes visible only in the administrator dashboard; codes expire after 10 minutes and are invalidated after use or five failed attempts. The admin manually relays the code to the player. This is not SMS delivery. Never commit secrets.
+
+## Phone hosting on Android
+
+A Persian step-by-step guide and Termux scripts are available in [`termux/README.fa.md`](termux/README.fa.md). This runs the API on the phone and uses the existing Neon PostgreSQL database. The optional Cloudflare Quick Tunnel provides a temporary public URL for testing; it is not production hosting.
 
 ## Validation
 
