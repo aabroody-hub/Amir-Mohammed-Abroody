@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const API='/api';let token=localStorage.getItem('wwgd-token')||'',player=null,countries=[],myCountry=null,events=[],pendingAvatarData='';
-let worldTopologyPromise=null;
+let worldTopologyPromise=null,lastMapSignature='';
 const demoNames=["ایران","آلمان","فرانسه","بریتانیا","ترکیه","روسیه","چین","ژاپن","هند","پاکستان","عربستان","مصر","برزیل","آرژانتین","کانادا","آمریکا","مکزیک","استرالیا","اندونزی","کره جنوبی","ایتالیا","اسپانیا","لهستان","اوکراین","سوئد","نروژ","آفریقای جنوبی","نیجریه","امارات","عراق"];
 async function api(path,opts={}){const res=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const data=await res.json().catch(()=>({error:'پاسخ سرور قابل خواندن نیست.'}));if(!res.ok)throw new Error(data.error||'درخواست ناموفق بود.');return data}
 function message(t){$('#authMessage').textContent=t}
@@ -11,6 +11,7 @@ async function loadWorld(){myCountry=null;try{const w=await api('/world');$('.st
 function mapNameKey(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
 async function renderWorldMap(){
  const box=$('#worldMap');if(!box)return;
+ const signature=countries.map(c=>c.id+':'+(c.owner_id||0)).join('|')+':'+(player?.id||0);if(signature===lastMapSignature&&box.querySelector('svg'))return;lastMapSignature=signature;
  if(!window.d3||!window.topojson){box.textContent='کتابخانه نقشه بارگذاری نشد؛ فهرست کشورها همچنان قابل استفاده است.';return}
  try{
   if(!worldTopologyPromise)worldTopologyPromise=fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then(r=>{if(!r.ok)throw new Error('نقشه دریافت نشد');return r.json()});
@@ -30,6 +31,7 @@ async function renderWorldMap(){
     let key=mapNameKey(feature.properties?.name);key=aliases[key]||key;
     const c=byName.get(key);if(!c)return;
     if(c.owner_id){alert(c.name_fa+' قبلاً انتخاب شده است.');return}
+    if(myCountry){alert('شما قبلاً کشور خود را انتخاب کرده‌اید.');return}
     claim(c);
    })
    .append('title').text(feature=>feature.properties?.name||'کشور');
