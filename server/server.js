@@ -32,6 +32,18 @@ async function ensureAuthSchema(){
   UPDATE admin_owner SET player_id=(SELECT id FROM players WHERE role='admin' ORDER BY id LIMIT 1),claimed_at=COALESCE(claimed_at,now()) WHERE id=1 AND player_id IS NULL AND EXISTS(SELECT 1 FROM players WHERE role='admin');
   CREATE TABLE IF NOT EXISTS phone_login_codes(id bigserial PRIMARY KEY,phone varchar(20) NOT NULL,code_hash text NOT NULL,code_value char(6) NOT NULL,display_name varchar(80),created_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz NOT NULL,used_at timestamptz,attempts smallint NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 5));
   CREATE INDEX IF NOT EXISTS phone_login_codes_pending_idx ON phone_login_codes(phone,created_at DESC) WHERE used_at IS NULL;
+  CREATE TABLE IF NOT EXISTS game_wars(
+   id bigserial PRIMARY KEY,attacker_country_id smallint NOT NULL REFERENCES countries(id),
+   defender_country_id smallint NOT NULL REFERENCES countries(id),
+   status varchar(16) NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','ended','rejected')),
+   round_no smallint NOT NULL DEFAULT 0 CHECK(round_no BETWEEN 0 AND 3),
+   attacker_points integer NOT NULL DEFAULT 0,defender_points integer NOT NULL DEFAULT 0,
+   attacker_action_round smallint NOT NULL DEFAULT 0,defender_action_round smallint NOT NULL DEFAULT 0,
+   winner_country_id smallint REFERENCES countries(id),created_at timestamptz NOT NULL DEFAULT now(),
+   updated_at timestamptz NOT NULL DEFAULT now(),ended_at timestamptz,CHECK(attacker_country_id<>defender_country_id)
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS game_wars_one_open_pair_idx ON game_wars(LEAST(attacker_country_id,defender_country_id),GREATEST(attacker_country_id,defender_country_id)) WHERE status IN ('pending','active');
+  CREATE INDEX IF NOT EXISTS game_wars_status_idx ON game_wars(status,updated_at DESC);
  `);
 }
 async function resumeWorldAfterBoot(){
@@ -45,7 +57,7 @@ function codeDigest(code){return crypto.createHash('sha256').update(String(code)
 
 app.use(helmet({contentSecurityPolicy:false}));
 app.use(cors({origin:process.env.ALLOWED_ORIGIN?process.env.ALLOWED_ORIGIN.split(','):true}));
-app.use(express.json({limit:'32kb'}));
+app.use(express.json({limit:'2mb'}));
 app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false}));
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 function auth(req,res,next){const h=req.headers.authorization||'';const token=h.startsWith('Bearer ')?h.slice(7):'';try{req.user=jwt.verify(token,JWT_SECRET);next()}catch{res.status(401).json({error:'برای ادامه وارد حساب شو.'})}}
@@ -67,7 +79,7 @@ app.post('/api/auth/register',asyncRoute(async(req,res)=>{
   const first=!owner.rows[0]?.player_id;
   if(first&&(!process.env.ADMIN_BOOTSTRAP_KEY||req.body.admin_key!==process.env.ADMIN_BOOTSTRAP_KEY)){await client.query('ROLLBACK');return res.status(403).json({error:'برای ساخت نخستین حساب مدیر، کلید راه‌اندازی معتبر لازم است.'})}
   if(!first&&req.body.admin_key){await client.query('ROLLBACK');return res.status(403).json({error:'مالک مدیر قبلاً ثبت شده و قابل واگذاری مجدد نیست.'})}
-  const q=await client.query('INSERT INTO players(username,password_hash,role,display_name,phone) VALUES($1,$2,$3,$4,$5) RETURNING id,username,role,display_name,phone,created_at',[username,hash,first?'admin':'player',displayName,phone]);
+  const q=await client.query('INSERT INTO players(username,password_hash,role,display_name,phone) VALUES($1,$2,$3,$4,$5) RETURNING id,username,role,display_name,phone,avatar_url,created_at',[username,hash,first?'admin':'player',displayName,phone]);
   const p=q.rows[0];
   if(first)await client.query('UPDATE admin_owner SET player_id=$1,claimed_at=now() WHERE id=1 AND player_id IS NULL',[p.id]);
   await client.query('COMMIT');res.status(201).json({token:tokenFor(p),player:p});
@@ -101,10 +113,10 @@ app.post('/api/auth/verify-code',asyncRoute(async(req,res)=>{
    await client.query('UPDATE phone_login_codes SET attempts=$2,used_at=CASE WHEN $2>=5 THEN now() ELSE used_at END WHERE id=$1',[row.id,attempts]);
    await client.query('COMMIT');return res.status(401).json({error:attempts>=5?'تعداد تلاش مجاز تمام شد؛ کد تازه درخواست کن.':'کد ورود اشتباه است.'});
   }
-  let p=(await client.query('SELECT id,username,role,display_name,phone FROM players WHERE phone=$1 FOR UPDATE',[phone])).rows[0];
+  let p=(await client.query('SELECT id,username,role,display_name,phone,avatar_url FROM players WHERE phone=$1 FOR UPDATE',[phone])).rows[0];
   if(!p){
    const username='p'+phone.replace(/\D/g,'').slice(-18),randomPassword=crypto.randomBytes(32).toString('hex'),passwordHash=await bcrypt.hash(randomPassword,12);
-   const created=await client.query("INSERT INTO players(username,password_hash,role,display_name,phone) VALUES($1,$2,'player',$3,$4) RETURNING id,username,role,display_name,phone",[username,passwordHash,row.display_name||'فرمانده',phone]);
+   const created=await client.query("INSERT INTO players(username,password_hash,role,display_name,phone) VALUES($1,$2,'player',$3,$4) RETURNING id,username,role,display_name,phone,avatar_url",[username,passwordHash,row.display_name||'فرمانده',phone]);
    p=created.rows[0];
   }
   await client.query('UPDATE phone_login_codes SET used_at=now() WHERE id=$1',[row.id]);
@@ -114,7 +126,7 @@ app.post('/api/auth/verify-code',asyncRoute(async(req,res)=>{
 }));
 app.post('/api/auth/login',asyncRoute(async(req,res)=>{
  const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||'');
- const q=await pool.query('SELECT id,username,password_hash,role,display_name FROM players WHERE username=$1',[username]);
+ const q=await pool.query('SELECT id,username,password_hash,role,display_name,avatar_url FROM players WHERE username=$1',[username]);
  if(!q.rowCount||!await bcrypt.compare(password,q.rows[0].password_hash))return res.status(401).json({error:'نام کاربری یا رمز عبور اشتباه است.'});
  const p=q.rows[0];await pool.query('UPDATE players SET last_seen_at=now() WHERE id=$1',[p.id]);delete p.password_hash;
  res.json({token:tokenFor(p),player:p});
@@ -161,6 +173,89 @@ app.get('/api/diplomacy',auth,asyncRoute(async(req,res)=>{const q=await pool.que
 app.post('/api/diplomacy/:id/respond',auth,asyncRoute(async(req,res)=>{
  const status=req.body.status;if(!['accepted','rejected'].includes(status))return res.status(400).json({error:'پاسخ نامعتبر است.'});
  const q=await pool.query("UPDATE diplomacy_treaties t SET status=$1,updated_at=now() FROM countries c WHERE t.id=$2 AND c.id=t.target_country_id AND c.owner_id=$3 AND t.status='pending' RETURNING t.*",[status,req.params.id,req.user.id]);if(!q.rowCount)return res.status(404).json({error:'پیشنهاد در انتظار برای کشور شما پیدا نشد.'});res.json({treaty:q.rows[0]});
+}));
+app.get('/api/wars',auth,asyncRoute(async(req,res)=>{
+ const q=await pool.query(`
+  SELECT w.*,a.name_fa AS attacker_name,d.name_fa AS defender_name,win.name_fa AS winner_name,
+   CASE WHEN a.owner_id=$1 THEN 'attacker' ELSE 'defender' END AS my_side
+  FROM game_wars w JOIN countries a ON a.id=w.attacker_country_id
+  JOIN countries d ON d.id=w.defender_country_id LEFT JOIN countries win ON win.id=w.winner_country_id
+  WHERE a.owner_id=$1 OR d.owner_id=$1 ORDER BY w.updated_at DESC LIMIT 50
+ `,[req.user.id]);
+ res.json({wars:q.rows});
+}));
+app.post('/api/wars/declare',auth,asyncRoute(async(req,res)=>{
+ const target=Number(req.body.target_country_id);
+ if(!Number.isInteger(target)||target<1||target>30)return res.status(400).json({error:'کشور مقصد معتبر نیست.'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const own=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);
+  if(!own.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'})}
+  const attacker=Number(own.rows[0].id);
+  if(attacker===target){await client.query('ROLLBACK');return res.status(400).json({error:'نمی‌توانی به کشور خودت اعلان جنگ کنی.'})}
+  const defender=await client.query('SELECT id FROM countries WHERE id=$1 AND owner_id IS NOT NULL FOR UPDATE',[target]);
+  if(!defender.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'کشور مقصد هنوز بازیکن ندارد.'})}
+  const pact=await client.query("SELECT id FROM diplomacy_treaties WHERE treaty_type='non_aggression' AND status='accepted' AND ((proposer_country_id=$1 AND target_country_id=$2) OR (proposer_country_id=$2 AND target_country_id=$1)) LIMIT 1",[attacker,target]);
+  if(pact.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'میان دو کشور پیمان عدم تعرض برقرار است.'})}
+  const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[attacker]);
+  if(Number(funds.rows[0]?.treasury||0)<2000){await client.query('ROLLBACK');return res.status(400).json({error:'برای اعلان جنگ حداقل ۲۰۰۰ اعتبار لازم است.'})}
+  await client.query('UPDATE country_economy SET treasury=treasury-2000,updated_at=now() WHERE country_id=$1',[attacker]);
+  const created=await client.query("INSERT INTO game_wars(attacker_country_id,defender_country_id) VALUES($1,$2) RETURNING *",[attacker,target]);
+  await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('war_declared',$1,$2,jsonb_build_object('target_country_id',$3,'war_id',$4))",[attacker,req.user.id,target,created.rows[0].id]);
+  await client.query('COMMIT');res.status(201).json({war:created.rows[0]});
+ }catch(e){await client.query('ROLLBACK');if(e.code==='23505')return res.status(409).json({error:'میان این دو کشور جنگ در انتظار یا در جریان است.'});throw e}finally{client.release()}
+}));
+app.post('/api/wars/:id/respond',auth,asyncRoute(async(req,res)=>{
+ const status=req.body.status;
+ if(!['accepted','rejected'].includes(status))return res.status(400).json({error:'پاسخ جنگ معتبر نیست.'});
+ const q=await pool.query("UPDATE game_wars w SET status=$1,updated_at=now() FROM countries c WHERE w.id=$2 AND c.id=w.defender_country_id AND c.owner_id=$3 AND w.status='pending' RETURNING w.*",[status==='accepted'?'active':'rejected',req.params.id,req.user.id]);
+ if(!q.rowCount)return res.status(404).json({error:'درخواست جنگ در انتظار برای کشور شما پیدا نشد.'});
+ await pool.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES($1,$2,$3,jsonb_build_object('war_id',$4))",[status==='accepted'?'war_accepted':'war_rejected',q.rows[0].defender_country_id,req.user.id,q.rows[0].id]);
+ res.json({war:q.rows[0]});
+}));
+app.post('/api/wars/:id/engage',auth,asyncRoute(async(req,res)=>{
+ const branch=String(req.body.branch||''),fields={land:'land_readiness',air:'air_readiness',naval:'naval_readiness'};
+ if(!fields[branch])return res.status(400).json({error:'شاخه نیرو معتبر نیست.'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const wq=await client.query("SELECT * FROM game_wars WHERE id=$1 AND status='active' FOR UPDATE",[req.params.id]);
+  if(!wq.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'جنگ فعالی پیدا نشد.'})}
+  const war=wq.rows[0],own=await client.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);
+  const countryId=Number(own.rows[0]?.id||0);
+  const side=countryId===Number(war.attacker_country_id)?'attacker':countryId===Number(war.defender_country_id)?'defender':null;
+  if(!side){await client.query('ROLLBACK');return res.status(403).json({error:'شما یکی از طرف‌های این جنگ نیستی.'})}
+  const round=Number(war.round_no)+1,actionColumn=side+'_action_round';
+  if(Number(war[actionColumn])===round){await client.query('ROLLBACK');return res.status(409).json({error:'نیروی کشور شما در این دور اقدام کرده است؛ منتظر طرف مقابل بمان.'})}
+  const military=await client.query('SELECT '+fields[branch]+' AS readiness FROM country_military WHERE country_id=$1 FOR UPDATE',[countryId]);
+  const readiness=Number(military.rows[0]?.readiness||0),cost=600+readiness*10;
+  const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[countryId]);
+  if(Number(funds.rows[0]?.treasury||0)<cost){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه برای این عملیات کافی نیست.'})}
+  const score=readiness+crypto.randomInt(0,16);
+  await client.query('UPDATE country_economy SET treasury=treasury-$2,updated_at=now() WHERE country_id=$1',[countryId,cost]);
+  await client.query('UPDATE country_military SET '+fields[branch]+'=GREATEST(0,'+fields[branch]+'-1),updated_at=now() WHERE country_id=$1',[countryId]);
+  const attackerPoints=Number(war.attacker_points)+(side==='attacker'?score:0),defenderPoints=Number(war.defender_points)+(side==='defender'?score:0);
+  const updated=await client.query(`
+   UPDATE game_wars SET attacker_points=$2,defender_points=$3,
+    attacker_action_round=CASE WHEN $4='attacker' THEN $5 ELSE attacker_action_round END,
+    defender_action_round=CASE WHEN $4='defender' THEN $5 ELSE defender_action_round END,
+    updated_at=now() WHERE id=$1 RETURNING *
+  `,[war.id,attackerPoints,defenderPoints,side,round]);
+  let result=updated.rows[0];
+  const roundComplete=Number(result.attacker_action_round)===round&&Number(result.defender_action_round)===round;
+  if(roundComplete&&round>=3){
+   const winner=attackerPoints===defenderPoints?null:attackerPoints>defenderPoints?Number(war.attacker_country_id):Number(war.defender_country_id);
+   const ended=await client.query("UPDATE game_wars SET status='ended',round_no=$2,winner_country_id=$3,ended_at=now(),updated_at=now() WHERE id=$1 RETURNING *",[war.id,round,winner]);
+   result=ended.rows[0];
+   if(winner)await client.query('UPDATE country_economy SET treasury=treasury+1500,updated_at=now() WHERE country_id=$1',[winner]);
+   await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('war_ended',$1,$2,jsonb_build_object('war_id',$3,'winner_country_id',$4))",[winner||countryId,req.user.id,war.id,winner]);
+  }else if(roundComplete){
+   const next=await client.query('UPDATE game_wars SET round_no=$2,updated_at=now() WHERE id=$1 RETURNING *',[war.id,round]);
+   result=next.rows[0];
+  }
+  await client.query('COMMIT');res.json({war:result,score,round_complete:roundComplete});
+ }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
 app.get('/api/messages',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT m.id,m.channel,m.body,m.created_at,p.username,p.display_name,c.name_fa AS country_name FROM game_messages m JOIN players p ON p.id=m.player_id LEFT JOIN countries c ON c.id=m.country_id ORDER BY m.id DESC LIMIT 100');res.json({messages:q.rows.reverse()})}));
 app.post('/api/messages',auth,asyncRoute(async(req,res)=>{const body=String(req.body.body||'').trim(),channel=req.body.channel==='diplomacy'?'diplomacy':'global';if(!body||body.length>1000)return res.status(400).json({error:'متن پیام باید بین ۱ تا ۱۰۰۰ نویسه باشد.'});const c=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);const q=await pool.query('INSERT INTO game_messages(player_id,country_id,channel,body) VALUES($1,$2,$3,$4) RETURNING id,channel,body,created_at',[req.user.id,c.rows[0]?.id||null,channel,body]);res.status(201).json({message:q.rows[0]})}));
@@ -289,6 +384,18 @@ app.post('/api/admin/tick',auth,admin,asyncRoute(async(req,res)=>{
 }));
 
 app.post('/api/military/upgrade',auth,asyncRoute(async(req,res)=>{const branch=String(req.body.branch||'');const fields={land:'land_readiness',air:'air_readiness',naval:'naval_readiness'};if(!fields[branch])return res.status(400).json({error:'شاخه نیرو معتبر نیست.'});const client=await pool.connect();try{await client.query('BEGIN');const own=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!own.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'})}const id=own.rows[0].id;const m=await client.query('SELECT '+fields[branch]+' AS readiness FROM country_military WHERE country_id=$1 FOR UPDATE',[id]);const current=Number(m.rows[0]?.readiness||0);if(current>=100){await client.query('ROLLBACK');return res.status(409).json({error:'آمادگی این نیرو به سقف ۱۰۰ رسیده است.'})}const cost=800+current*20;const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]);if(Number(funds.rows[0]?.treasury||0)<cost){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه کافی نیست؛ هزینه ارتقا '+cost+' است.'})}const next=Math.min(100,current+5);await client.query('UPDATE country_economy SET treasury=treasury-$2,updated_at=now() WHERE country_id=$1',[id,cost]);const updated=await client.query('UPDATE country_military SET '+fields[branch]+'=$2,updated_at=now() WHERE country_id=$1 RETURNING land_readiness,air_readiness,naval_readiness',[id,next]);await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('military_upgrade',$1,$2,jsonb_build_object('branch',$3,'readiness',$4,'cost',$5))",[id,req.user.id,branch,next,cost]);await client.query('COMMIT');res.json({military:updated.rows[0],cost})}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}}));
+app.put('/api/profile/avatar',auth,asyncRoute(async(req,res)=>{
+ const data=String(req.body.avatar_data||'');
+ const match=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(data);
+ if(!match)return res.status(400).json({error:'فقط تصویر PNG، JPEG یا WEBP پذیرفته می‌شود.'});
+ const bytes=Buffer.from(match[2],'base64');
+ if(!bytes.length||bytes.length>1024*1024)return res.status(413).json({error:'حجم تصویر باید حداکثر ۱ مگابایت باشد.'});
+ const mime=match[1],png=Buffer.from([137,80,78,71,13,10,26,10]);
+ const valid=mime==='png'?bytes.subarray(0,8).equals(png):mime==='jpeg'?(bytes[0]===255&&bytes[1]===216&&bytes[2]===255):(bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP');
+ if(!valid)return res.status(400).json({error:'ساختار فایل تصویر معتبر نیست.'});
+ const q=await pool.query('UPDATE players SET avatar_url=$1 WHERE id=$2 RETURNING id,username,role,display_name,avatar_url,created_at',[data,req.user.id]);
+ res.json({player:q.rows[0]});
+}));
 app.put('/api/profile',auth,asyncRoute(async(req,res)=>{const name=String(req.body.display_name||'').trim();if(name.length<2||name.length>80)return res.status(400).json({error:'نام نمایشی باید بین ۲ تا ۸۰ نویسه باشد.'});const q=await pool.query('UPDATE players SET display_name=$1 WHERE id=$2 RETURNING id,username,role,display_name,avatar_url,created_at',[name,req.user.id]);res.json({player:q.rows[0]})}));
 app.get('/api/leaderboard',asyncRoute(async(req,res)=>{const q=await pool.query(`SELECT c.id AS country_id,c.name_fa AS country_name,p.display_name,p.username,e.treasury,e.population,e.industry_level,e.research_level,m.land_readiness,m.air_readiness,m.naval_readiness,(e.treasury/100 + e.industry_level*500 + e.research_level*350 + m.land_readiness*15 + m.air_readiness*12 + m.naval_readiness*10)::bigint AS score FROM countries c JOIN players p ON p.id=c.owner_id JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY score DESC LIMIT 30`);res.json({leaders:q.rows})}));
 app.get('/api/events',asyncRoute(async(req,res)=>{const q=await pool.query(`SELECT g.id,g.event_type,g.payload,g.created_at,c.name_fa AS country_name,p.display_name FROM game_events g LEFT JOIN countries c ON c.id=g.country_id LEFT JOIN players p ON p.id=g.actor_player_id ORDER BY g.id DESC LIMIT 50`);res.json({events:q.rows})}));
