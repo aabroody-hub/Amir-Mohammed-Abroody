@@ -1,0 +1,19 @@
+{
+  "name": "world-war-global-dominion-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Capacitor Android wrapper for WORLD WAR: GLOBAL DOMINION",
+  "scripts": {
+    "android": "cap sync android",
+    "android:open": "cap open android",
+    "android:build": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
+    "sharp": "^0.34.5"
+  }
+}
