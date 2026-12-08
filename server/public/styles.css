@@ -236,3 +236,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 22px;padding:22px 14px;text-align:center}
 footer .creator-credit{color:#8eabc0}
 footer .creator-credit b{color:#d8e7f2;letter-spacing:.3px}
+
+
+/* Country flags and the dedicated official statements center */
+.country-heading{display:flex;align-items:center;gap:9px;min-height:28px}
+.country-flag{display:inline-flex;align-items:center;justify-content:center;font-size:23px;line-height:1;filter:drop-shadow(0 2px 5px #0008)}
+.statement-composer{border-color:#8d713e;background:linear-gradient(145deg,#1b2b3d,#101b2b)}
+.statement-list{display:grid;gap:12px}
+.statement-card{padding:17px;border:1px solid #344a61;border-right:3px solid var(--gold);border-radius:12px;background:linear-gradient(145deg,#14253a,#0c1726)}
+.statement-card small{display:block;color:var(--cyan);font-size:11px;margin-bottom:8px}
+.statement-card b{display:block;color:var(--gold);font-size:16px}
+.statement-card p{white-space:pre-wrap;line-height:2;margin:9px 0 0;color:#e5edf5;font-size:13px}
+#statementForm input,#statementForm textarea{width:100%;background:#091321;border:1px solid var(--line);border-radius:9px;color:#fff;padding:12px;font:inherit}
+#statementForm textarea{resize:vertical;min-height:130px}
