@@ -155,7 +155,7 @@ app.post('/api/auth/login',asyncRoute(async(req,res)=>{
 app.get('/api/auth/me',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT id,username,role,display_name,avatar_url,created_at FROM players WHERE id=$1',[req.user.id]);if(!q.rowCount)return res.status(401).json({error:'حساب پیدا نشد.'});res.json({player:q.rows[0]})}));
 app.get('/api/world',asyncRoute(async(req,res)=>{
  let [w,c]=await Promise.all([pool.query('SELECT id,status,start_at,updated_at FROM world_state WHERE id=1'),pool.query('SELECT count(*)::int AS total,count(owner_id)::int AS claimed FROM countries')]);
- if(w.rows[0]?.status==='waiting'&&w.rows[0].start_at&&new Date(w.rows[0].start_at)<=new Date()&&c.rows[0].claimed>=2){const started=await pool.query("UPDATE world_state SET status='running',last_tick_at=now(),updated_at=now() WHERE id=1 AND status='waiting' AND start_at<=now() RETURNING id,status,start_at,updated_at");if(started.rowCount)w={rows:started.rows}}
+ if(w.rows[0]?.status==='waiting'&&w.rows[0].start_at&&new Date(w.rows[0].start_at)<=new Date()&&c.rows[0].claimed>=10){const started=await pool.query("UPDATE world_state SET status='running',last_tick_at=now(),updated_at=now() WHERE id=1 AND status='waiting' AND start_at<=now() RETURNING id,status,start_at,updated_at");if(started.rowCount)w={rows:started.rows}}
  res.json({world:w.rows[0]||{status:'waiting'},countries:c.rows[0]});
 }));
 app.get('/api/countries',asyncRoute(async(req,res)=>{
@@ -401,7 +401,7 @@ app.post('/api/admin/wars/:id/end',auth,admin,asyncRoute(async(req,res)=>{
  if(!q.rowCount)return res.status(404).json({error:'جنگ باز پیدا نشد.'});res.json({war:q.rows[0]});
 }));
 app.get('/api/admin/overview',auth,admin,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT (SELECT count(*)::int FROM players) players,(SELECT count(*)::int FROM countries WHERE owner_id IS NOT NULL) claimed,(SELECT status FROM world_state WHERE id=1) world_status,(SELECT count(*)::int FROM players WHERE is_banned) banned_players,(SELECT count(*)::int FROM phone_login_codes WHERE used_at IS NULL AND expires_at>now()) pending_codes,(SELECT count(*)::int FROM game_wars WHERE status='active') active_wars,(SELECT turn_interval_minutes FROM world_state WHERE id=1) turn_interval_minutes");res.json(q.rows[0])}));
-app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=req.body.status;if(!['waiting','running','paused'].includes(status))return res.status(400).json({error:'وضعیت جهان نامعتبر است.'});if(status==='running'){const n=await pool.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');if(n.rows[0].n<2)return res.status(409).json({error:'برای آغاز جهان حداقل ۲ کشور باید انتخاب شده باشد.'})}const q=await pool.query('UPDATE world_state SET status=$1,last_tick_at=CASE WHEN $1=\'running\' THEN now() ELSE last_tick_at END,resume_on_server_start=false,updated_at=now() WHERE id=1 RETURNING *',[status]);res.json({world:q.rows[0]})}));
+app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=req.body.status;if(!['waiting','running','paused'].includes(status))return res.status(400).json({error:'وضعیت جهان نامعتبر است.'});if(status==='running'){const n=await pool.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');if(n.rows[0].n<10)return res.status(409).json({error:'برای آغاز جهان حداقل ۱۰ کشور باید انتخاب شده باشد.'})}const q=await pool.query('UPDATE world_state SET status=$1,last_tick_at=CASE WHEN $1=\'running\' THEN now() ELSE last_tick_at END,resume_on_server_start=false,updated_at=now() WHERE id=1 RETURNING *',[status]);res.json({world:q.rows[0]})}));
 
 app.get('/api/trade/offers',auth,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT o.id,o.resource_type,o.quantity,o.unit_price,o.status,o.created_at,c.name_fa AS seller_country FROM trade_offers o JOIN countries c ON c.id=o.seller_country_id WHERE o.status='open' ORDER BY o.created_at DESC LIMIT 100");res.json({offers:q.rows})}));
 app.post('/api/trade/offers',auth,asyncRoute(async(req,res)=>{
@@ -444,7 +444,7 @@ async function runEconomicTick(){
   let world=w.rows[0];
   if(world.status==='waiting'&&world.start_at&&new Date(world.start_at)<=new Date()){
    const claimed=await client.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');
-   if(claimed.rows[0].n>=2){
+   if(claimed.rows[0].n>=10){
     const begun=await client.query("UPDATE world_state SET status='running',last_tick_at=now(),updated_at=now() WHERE id=1 RETURNING status,start_at,last_tick_at");
     world=begun.rows[0];
    }
