@@ -85,6 +85,8 @@ async function ensureAuthSchema(){
   );
   CREATE UNIQUE INDEX IF NOT EXISTS game_wars_one_open_pair_idx ON game_wars(LEAST(attacker_country_id,defender_country_id),GREATEST(attacker_country_id,defender_country_id)) WHERE status IN ('pending','active');
   CREATE INDEX IF NOT EXISTS game_wars_status_idx ON game_wars(status,updated_at DESC);
+  ALTER TABLE game_wars DROP CONSTRAINT IF EXISTS game_wars_round_no_check;
+  ALTER TABLE game_wars ADD CONSTRAINT game_wars_round_no_check CHECK(round_no BETWEEN 0 AND 10);
   CREATE TABLE IF NOT EXISTS war_front_units(
    id bigserial PRIMARY KEY,war_id bigint NOT NULL REFERENCES game_wars(id) ON DELETE CASCADE,
    country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,
@@ -350,7 +352,13 @@ app.post('/api/wars/:id/front/move',auth,asyncRoute(async(req,res)=>{
   const moved=await client.query('UPDATE war_front_units SET x=$2,y=$3,updated_at=now() WHERE id=$1 RETURNING *',[unitId,x,y]);
   const captured=await client.query('UPDATE war_front_objectives SET controller_country_id=$3 WHERE war_id=$1 AND x=$2 AND y=$4 AND controller_country_id IS DISTINCT FROM $3 RETURNING label,reward_credits,reward_resource,reward_amount',[req.params.id,x,mine,y]);
   if(captured.rowCount){const resourceColumns={food:'food',steel:'steel',fuel:'fuel'};const resource=resourceColumns[captured.rows[0].reward_resource];if(resource)await client.query('UPDATE country_economy SET treasury=treasury+$2,'+resource+'='+resource+'+$3,updated_at=now() WHERE country_id=$1',[mine,captured.rows[0].reward_credits,captured.rows[0].reward_amount]);else if(Number(captured.rows[0].reward_credits)>0)await client.query('UPDATE country_economy SET treasury=treasury+$2,updated_at=now() WHERE country_id=$1',[mine,captured.rows[0].reward_credits]);}
-  await client.query('COMMIT');res.json({unit:moved.rows[0],captured:captured.rows[0]||null,message:captured.rowCount?'هدف '+captured.rows[0].label+' تصرف شد؛ '+captured.rows[0].reward_credits+' اعتبار و '+captured.rows[0].reward_amount+' واحد '+captured.rows[0].reward_resource+' دریافت کردی.':'موقعیت یگان به‌روزرسانی شد.'});
+  const control=await client.query(`SELECT count(*)::int AS n FROM war_front_objectives o JOIN war_front_participants p ON p.war_id=o.war_id AND p.country_id=o.controller_country_id WHERE o.war_id=$1 AND p.side=$2`,[req.params.id,u.front_side]);
+  let victory=false;
+  if(Number(control.rows[0]?.n||0)>=2){
+   const ended=await client.query("UPDATE game_wars SET status='ended',winner_country_id=$2,ended_at=now(),updated_at=now() WHERE id=$1 AND status='active' RETURNING id",[req.params.id,mine]);
+   if(ended.rowCount){await client.query('UPDATE country_economy SET treasury=treasury+1500,updated_at=now() WHERE country_id=$1',[mine]);victory=true;}
+  }
+  await client.query('COMMIT');res.json({unit:moved.rows[0],captured:captured.rows[0]||null,victory,message:(captured.rowCount?'هدف '+captured.rows[0].label+' تصرف شد؛ '+captured.rows[0].reward_credits+' اعتبار و '+captured.rows[0].reward_amount+' واحد '+captured.rows[0].reward_resource+' دریافت کردی. ':'موقعیت یگان به‌روزرسانی شد. ')+(victory?'با کنترل دو هدف از سه هدف راهبردی، جنگ را بردی و ۱۵۰۰ اعتبار پاداش گرفتی.':'')});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
 app.post('/api/wars/:id/front/attack',auth,asyncRoute(async(req,res)=>{
@@ -402,7 +410,7 @@ app.post('/api/wars/:id/engage',auth,asyncRoute(async(req,res)=>{
   `,[war.id,attackerPoints,defenderPoints,side,round]);
   let result=updated.rows[0];
   const roundComplete=Number(result.attacker_action_round)===round&&Number(result.defender_action_round)===round;
-  if(roundComplete&&round>=3){
+  if(roundComplete&&round>=10){
    const winner=attackerPoints===defenderPoints?null:attackerPoints>defenderPoints?Number(war.attacker_country_id):Number(war.defender_country_id);
    const ended=await client.query("UPDATE game_wars SET status='ended',round_no=$2,winner_country_id=$3,ended_at=now(),updated_at=now() WHERE id=$1 RETURNING *",[war.id,round,winner]);
    result=ended.rows[0];
