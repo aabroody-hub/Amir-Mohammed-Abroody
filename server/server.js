@@ -65,6 +65,8 @@ async function ensureAuthSchema(){
   CREATE INDEX IF NOT EXISTS country_bulletins_created_idx ON country_bulletins(created_at DESC);
   CREATE TABLE IF NOT EXISTS country_statements(country_id smallint PRIMARY KEY REFERENCES countries(id) ON DELETE CASCADE,author_player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,title varchar(120) NOT NULL,body varchar(2000) NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
   CREATE INDEX IF NOT EXISTS country_statements_updated_idx ON country_statements(updated_at DESC);
+  CREATE TABLE IF NOT EXISTS country_daily_reports(country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,report_date date NOT NULL,report jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(country_id,report_date));
+  CREATE INDEX IF NOT EXISTS country_daily_reports_created_idx ON country_daily_reports(country_id,created_at DESC);
   ALTER TABLE country_buildings DROP CONSTRAINT IF EXISTS country_buildings_building_type_check;
   ALTER TABLE country_buildings ADD CONSTRAINT country_buildings_building_type_check CHECK(building_type IN ('factory','farm','power_plant','mine','research_lab','oil_well','steelworks','electronics_factory','consumer_factory','chemical_plant'));
   ALTER TABLE trade_offers DROP CONSTRAINT IF EXISTS trade_offers_resource_type_check;
@@ -136,7 +138,7 @@ app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 async function auth(req,res,next){
  const h=req.headers.authorization||'',token=h.startsWith('Bearer ')?h.slice(7):'';
- try{req.user=jwt.verify(token,JWT_SECRET);const q=await pool.query('SELECT is_banned FROM players WHERE id=$1',[req.user.id]);if(!q.rowCount)return res.status(401).json({error:'حساب پیدا نشد.'});if(q.rows[0].is_banned)return res.status(403).json({error:'دسترسی این حساب توسط مدیر مسدود شده است.'});next()}catch(e){if(e.name==='JsonWebTokenError'||e.name==='TokenExpiredError')return res.status(401).json({error:'برای ادامه وارد حساب شو.'});next(e)}
+ try{req.user=jwt.verify(token,JWT_SECRET);const q=await pool.query('SELECT is_banned FROM players WHERE id=$1',[req.user.id]);if(!q.rowCount)return res.status(401).json({error:'حساب پیدا نشد.'});if(q.rows[0].is_banned)return res.status(403).json({error:'دسترسی این حساب توسط مدیر مسدود شده است.'});await pool.query('UPDATE players SET last_seen_at=now() WHERE id=$1',[req.user.id]);next()}catch(e){if(e.name==='JsonWebTokenError'||e.name==='TokenExpiredError')return res.status(401).json({error:'برای ادامه وارد حساب شو.'});next(e)}
 }
 async function admin(req,res,next){
  if(req.user?.role!=='admin')return res.status(403).json({error:'دسترسی مدیر لازم است.'});
@@ -214,6 +216,33 @@ app.get('/api/world',asyncRoute(async(req,res)=>{
  let [w,c]=await Promise.all([pool.query('SELECT id,status,start_at,updated_at,season_started_at,season_ends_at,season_finished_at FROM world_state WHERE id=1'),pool.query('SELECT count(*)::int AS total,count(owner_id)::int AS claimed FROM countries')]);
  if(w.rows[0]?.status==='waiting'&&w.rows[0].start_at&&new Date(w.rows[0].start_at)<=new Date()&&c.rows[0].claimed>=10){const started=await pool.query("UPDATE world_state SET status='running',season_started_at=COALESCE(season_started_at,now()),season_ends_at=COALESCE(season_ends_at,now()+interval '30 days'),last_tick_at=now(),updated_at=now() WHERE id=1 AND status='waiting' AND start_at<=now() RETURNING id,status,start_at,updated_at,season_started_at,season_ends_at,season_finished_at");if(started.rowCount)w={rows:started.rows}}
  res.json({world:w.rows[0]||{status:'waiting'},countries:c.rows[0]});
+}));
+app.get('/api/world/atlas',asyncRoute(async(req,res)=>{
+ const q=await pool.query(`SELECT c.id,c.name_fa,c.name_en,c.owner_id,p.display_name AS owner_name,
+ CASE WHEN c.owner_id IS NULL THEN false ELSE COALESCE(p.last_seen_at>now()-interval '3 minutes',false) END AS online,
+ COALESCE(e.industry_level,1)::int AS industry_level,COALESCE(e.research_level,1)::int AS research_level,
+ COALESCE((SELECT SUM(b.level) FROM country_buildings b WHERE b.country_id=c.id),0)::int AS building_levels,
+ COALESCE(m.land_readiness,0)::int AS land_readiness,COALESCE(m.air_readiness,0)::int AS air_readiness,COALESCE(m.naval_readiness,0)::int AS naval_readiness,
+ CASE WHEN c.owner_id IS NULL THEN 'آزاد' WHEN p.last_seen_at>now()-interval '3 minutes' THEN 'آنلاین' ELSE 'غیرفعال' END AS activity_status
+ FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY c.id`);
+ res.json({countries:q.rows,updated_at:new Date().toISOString()});
+}));
+app.get('/api/reports/daily/mine',auth,asyncRoute(async(req,res)=>{
+ const owned=await pool.query('SELECT id,name_fa,name_en FROM countries WHERE owner_id=$1',[req.user.id]);
+ if(!owned.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});
+ const id=owned.rows[0].id;
+ const [economy,deposits,units,buildings]=await Promise.all([
+  pool.query('SELECT treasury,population,food,energy,fuel,raw_materials,steel,machinery,electronics,consumer_goods,medicine,oil,gas,uranium,gold,diamonds,aluminum,iron,copper,industry_level,research_level,income_per_turn,expenses_per_turn,tax_rate,updated_at FROM country_economy WHERE country_id=$1',[id]),
+  pool.query('SELECT resource_type,reserve,production_per_turn FROM country_resource_deposits WHERE country_id=$1 ORDER BY resource_type',[id]),
+  pool.query('SELECT unit_type,branch,quantity,maintenance_per_turn,combat_power FROM country_military_units WHERE country_id=$1 ORDER BY branch,unit_type',[id]),
+  pool.query('SELECT building_type,level FROM country_buildings WHERE country_id=$1 ORDER BY building_type',[id])
+ ]);
+ const report={country:owned.rows[0],economy:economy.rows[0]||{},deposits:deposits.rows,units:units.rows,buildings:buildings.rows};
+ const saved=await pool.query(`INSERT INTO country_daily_reports(country_id,report_date,report) VALUES($1,(now() AT TIME ZONE 'UTC')::date,$2::jsonb)
+ ON CONFLICT(country_id,report_date) DO UPDATE SET report=EXCLUDED.report,created_at=now()
+ RETURNING report_date,created_at`,[id,JSON.stringify(report)]);
+ const history=await pool.query('SELECT report_date,created_at,report FROM country_daily_reports WHERE country_id=$1 ORDER BY report_date DESC LIMIT 7',[id]);
+ res.json({today:{...report,report_date:saved.rows[0].report_date,created_at:saved.rows[0].created_at},history:history.rows});
 }));
 app.get('/api/countries',asyncRoute(async(req,res)=>{
  const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,c.owner_id,CASE WHEN c.owner_id IS NULL THEN NULL ELSE p.display_name END AS owner_name, e.treasury,e.population,e.food,e.energy,e.fuel,e.raw_materials,e.industry_level,e.research_level,e.tax_rate,m.land_readiness,m.air_readiness,m.naval_readiness FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY c.id');
