@@ -141,7 +141,7 @@ app.post('/api/auth/login',asyncRoute(async(req,res)=>{
 app.get('/api/auth/me',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT id,username,role,display_name,avatar_url,created_at FROM players WHERE id=$1',[req.user.id]);if(!q.rowCount)return res.status(401).json({error:'حساب پیدا نشد.'});res.json({player:q.rows[0]})}));
 app.get('/api/world',asyncRoute(async(req,res)=>{
  let [w,c]=await Promise.all([pool.query('SELECT id,status,start_at,updated_at FROM world_state WHERE id=1'),pool.query('SELECT count(*)::int AS total,count(owner_id)::int AS claimed FROM countries')]);
- if(w.rows[0]?.status==='waiting'&&w.rows[0].start_at&&new Date(w.rows[0].start_at)<=new Date()&&c.rows[0].claimed>=2){const started=await pool.query("UPDATE world_state SET status='running',updated_at=now() WHERE id=1 AND status='waiting' AND start_at<=now() RETURNING id,status,start_at,updated_at");if(started.rowCount)w={rows:started.rows}}
+ if(w.rows[0]?.status==='waiting'&&w.rows[0].start_at&&new Date(w.rows[0].start_at)<=new Date()&&c.rows[0].claimed>=2){const started=await pool.query("UPDATE world_state SET status='running',last_tick_at=now(),updated_at=now() WHERE id=1 AND status='waiting' AND start_at<=now() RETURNING id,status,start_at,updated_at");if(started.rowCount)w={rows:started.rows}}
  res.json({world:w.rows[0]||{status:'waiting'},countries:c.rows[0]});
 }));
 app.get('/api/countries',asyncRoute(async(req,res)=>{
@@ -461,7 +461,7 @@ async function runEconomicTick(){
 app.post('/api/admin/tick',auth,admin,asyncRoute(async(req,res)=>{
  const result=await runEconomicTick();
  if(!result.ran&&result.reason==='not_running')return res.status(409).json({error:'جهان باید در حال اجرا باشد.'});
- if(!result.ran&&result.reason==='cooldown')return res.status(429).json({error:'هر نوبت اقتصادی فقط یک‌بار در هر ساعت اجرا می‌شود.'});
+ if(!result.ran&&result.reason==='cooldown'){const w=await pool.query('SELECT turn_interval_minutes FROM world_state WHERE id=1');return res.status(429).json({error:'هر نوبت اقتصادی فقط هر '+(w.rows[0]?.turn_interval_minutes||60)+' دقیقه اجرا می‌شود.'})}
  res.json({ok:true,countries_updated:result.countries_updated});
 }));
 
@@ -484,7 +484,7 @@ app.get('/api/events',asyncRoute(async(req,res)=>{const q=await pool.query(`SELE
 app.use(express.static(path.join(__dirname,'..'),{extensions:['html']}));
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'..','index.html')));
 app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(err);res.status(500).json({error:'خطای داخلی سرور رخ داد.'})});
-// Automatic hourly game turns. The world_state row lock prevents duplicate turns across instances.
+// Automatic game turns. The world_state row lock prevents duplicate turns across instances.
 const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
 if(typeof tickTimer.unref==='function')tickTimer.unref();
 ensureAuthSchema().then(resumeWorldAfterBoot).then(()=>app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT))).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
