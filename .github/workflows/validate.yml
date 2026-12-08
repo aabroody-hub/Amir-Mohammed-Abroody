@@ -12,7 +12,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Check browser JavaScript
+      - name: Check served browser JavaScript
+        run: node --check server/public/app.js
+      - name: Check root browser JavaScript
         run: node --check app.js
       - name: Check Termux shell scripts
         run: for file in termux/*.sh; do bash -n "$file"; done
