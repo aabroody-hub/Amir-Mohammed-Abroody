@@ -16,7 +16,7 @@ jobs:
         run: node --check server/public/app.js
       - name: Check root browser JavaScript
         run: node --check app.js
-      - name: Check Termux shell scripts
+      - name: Check Android icon generator\n        run: node --check scripts/generate-android-icons.mjs\n      - name: Check Termux shell scripts
         run: for file in termux/*.sh; do bash -n "$file"; done
       - name: Install backend dependencies
         working-directory: server
