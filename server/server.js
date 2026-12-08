@@ -296,6 +296,7 @@ app.put('/api/admin/countries/:id/resources',auth,admin,asyncRoute(async(req,res
  const resource=String(req.body.resource||''),mode=req.body.mode==='add'?'add':'set',amount=Number(req.body.amount);
  const allowed=['treasury','food','energy','fuel','raw_materials','steel','machinery','electronics','consumer_goods','medicine'];
  if(!allowed.includes(resource)||!Number.isSafeInteger(amount)||amount<0||amount>1000000000000)return res.status(400).json({error:'منبع یا مقدار واردشده معتبر نیست.'});
+ await pool.query('INSERT INTO country_economy(country_id) VALUES($1) ON CONFLICT DO NOTHING',[req.params.id]);
  const q=await pool.query("UPDATE country_economy SET "+resource+"=CASE WHEN $2='add' THEN "+resource+"+$3 ELSE $3 END,updated_at=now() WHERE country_id=$1 RETURNING country_id,"+resource+" AS value",[req.params.id,mode,amount]);
  if(!q.rowCount)return res.status(404).json({error:'کشور پیدا نشد.'});res.json({economy:q.rows[0]});
 }));
