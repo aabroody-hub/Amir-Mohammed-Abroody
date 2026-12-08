@@ -70,12 +70,33 @@ function showAtlasCountry(c){
  const note=document.createElement('p');note.className='muted';note.textContent='اطلاعات منابع و تعداد دقیق یگان‌ها در گزارش خصوصی فرمانده همان کشور قرار دارد.';
  box.append(title,activity,details,note)
 }
+async function renderAtlasGlobe(){
+ const box=$('#atlasGlobe');if(!box||!window.d3||!window.topojson)return;
+ try{
+  if(!atlasTopologyPromise)atlasTopologyPromise=fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then(x=>{if(!x.ok)throw new Error('map');return x.json()});
+  const topology=await atlasTopologyPromise,collection=topojson.feature(topology,topology.objects.countries),features=collection.features;
+  const width=700,height=460,projection=d3.geoOrthographic().translate([width/2,height/2]).scale(205).clipAngle(90).rotate([-15,-20,0]),path=d3.geoPath(projection);
+  const byName=new Map(atlasCountries.map(c=>[mapNameKey(c.name_en),c])),aliases={'unitedstatesofamerica':'unitedstates','republicofkorea':'southkorea','korearepublicof':'southkorea','turkiye':'turkey'};
+  const svg=d3.create('svg').attr('viewBox','0 0 '+width+' '+height).attr('role','img').attr('aria-label','کره زمین تعاملی وضعیت کشورها');
+  svg.append('defs').append('radialGradient').attr('id','globeShade').selectAll('stop').data([{o:'0%',c:'#2d6b8b'},{o:'72%',c:'#12344d'},{o:'100%',c:'#071522'}]).join('stop').attr('offset',d=>d.o).attr('stop-color',d=>d.c);
+  svg.append('circle').attr('cx',width/2).attr('cy',height/2).attr('r',205).attr('fill','url(#globeShade)').attr('stroke','#6fa8c3').attr('stroke-width',1.5);
+  const sphere={type:'Sphere'},graticule=d3.geoGraticule10();
+  const spherePath=svg.append('path').datum(sphere).attr('d',path).attr('fill','#143c55').attr('stroke','#79b5cf').attr('stroke-width',.7);
+  const gridPath=svg.append('path').datum(graticule).attr('d',path).attr('fill','none').attr('stroke','#6d9eb5').attr('stroke-opacity',.25).attr('stroke-width',.55);
+  const land=svg.append('g').selectAll('path').data(features).join('path').attr('class',f=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;const c=byName.get(k);return 'globe-country '+(c?(c.online?'online':c.owner_id?'owned':'free'):'')}).attr('d',path).on('click',(event,f)=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;const c=byName.get(k);if(c)showAtlasCountry(c)}).append('title').text(f=>{let k=mapNameKey(f.properties?.name);k=aliases[k]||k;const c=byName.get(k);return c?c.name_fa+' · '+c.activity_status:f.properties?.name||'کشور'});
+  const paths=svg.selectAll('.globe-country');
+  function redraw(){spherePath.attr('d',path);gridPath.attr('d',path);paths.attr('d',path)}
+  svg.call(d3.drag().on('drag',event=>{const r=projection.rotate();projection.rotate([r[0]+event.dx*.35,r[1]-event.dy*.35,r[2]]);redraw()}));
+  svg.call(d3.zoom().scaleExtent([.8,2.2]).on('zoom',event=>{projection.scale(205*event.transform.k);redraw()}));
+  box.replaceChildren(svg.node());
+ }catch(e){box.textContent='کره زمین در دسترس نیست؛ فهرست کشورها همچنان قابل استفاده است.'}
+}
 async function loadAtlas(){
  const list=$('#atlasCountryList');if(!list)return;
  try{
   const r=await api('/world/atlas');atlasCountries=r.countries||[];
   $('#atlasUpdated').textContent='آخرین به‌روزرسانی: '+new Date(r.updated_at).toLocaleTimeString('fa-IR');
-  renderAtlasList();
+  renderAtlasList();await renderAtlasGlobe();
   const map=$('#atlasMap');
   if(window.d3&&window.topojson){
    if(!atlasTopologyPromise)atlasTopologyPromise=fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then(x=>{if(!x.ok)throw new Error('map');return x.json()});
