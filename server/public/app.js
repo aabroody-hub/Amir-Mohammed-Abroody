@@ -112,21 +112,45 @@ $('#avatarFile').onchange=()=>{const file=$('#avatarFile').files[0];if(!file)ret
 $('#saveProfile').onclick=async()=>{const name=$('#profileName').value.trim();if(name.length<2||name.length>80){$('#profileMessage').textContent='نام نمایشی باید بین ۲ تا ۸۰ نویسه باشد.';return}try{let r=await api('/profile',{method:'PUT',body:JSON.stringify({display_name:name})});player=r.player;if(pendingAvatarData){r=await api('/profile/avatar',{method:'PUT',body:JSON.stringify({avatar_data:pendingAvatarData})});player=r.player}authUI();$('#profileDialog').close();}catch(e){$('#profileMessage').textContent=e.message}};
 $$('[data-action]').forEach(b=>b.addEventListener('click',async()=>{if(!player){$('#authDialog').showModal();message('برای استفاده از این قابلیت وارد حساب شو.');return}if(!myCountry){alert('ابتدا کشور خود را انتخاب کن.');return}try{const kind=b.dataset.action.includes('تحریم')?'sanction':b.dataset.action.includes('صلح')?'peace':b.dataset.action.includes('تجاری')?'trade':b.dataset.action.includes('ائتلاف')?'alliance':'non_aggression';const target=Number(prompt('شناسه کشور مقصد (۱ تا ۳۰):'));if(!Number.isInteger(target))return;await api('/diplomacy/propose',{method:'POST',body:JSON.stringify({target_country_id:target,treaty_type:kind})});events.unshift('پیشنهاد دیپلماتیک برای کشور '+target+' ثبت شد.');renderEvents();await loadTreaties()}catch(e){alert(e.message)}}));
 
+const selectedFrontUnits={};
+async function loadWarFront(warId,silent=false){
+ const box=$('#warFront-'+warId);if(!box)return;
+ try{
+  const r=await api('/wars/'+warId+'/front');if(r.war.status!=='active'){box.textContent='این جبهه پایان یافته است.';return}
+  box.innerHTML='';const head=document.createElement('div');head.className='front-head';
+  const title=document.createElement('b');title.textContent='نقشه زنده جبهه · '+r.war.attacker_name+' در برابر '+r.war.defender_name;
+  const refresh=document.createElement('button');refresh.type='button';refresh.className='secondary';refresh.textContent='تازه‌سازی';refresh.onclick=()=>loadWarFront(warId);head.append(title,refresh);box.append(head);
+  const status=document.createElement('p');status.className='front-status';const selected=selectedFrontUnits[warId],selectedUnit=(r.units||[]).find(u=>Number(u.id)===Number(selected));
+  status.textContent=selectedUnit?'یگان انتخاب‌شده: '+selectedUnit.unit_type+'؛ خانه مقصد یا یگان دشمن را لمس کن.':'برای انتخاب یگان خودت، خانه دارای نشان آبی را لمس کن؛ سپس مقصد را انتخاب کن.';box.append(status);
+  const legend=document.createElement('div');legend.className='front-legend';legend.textContent='آبی: نیروهای شما · قرمز: نیروهای دشمن · نشان طلایی: هدف راهبردی · حرکت حداکثر ۲ خانه';box.append(legend);
+  const grid=document.createElement('div');grid.className='front-grid';grid.setAttribute('role','grid');
+  const objectives=r.objectives||[],units=r.units||[],branchName={land:'زمینی',air:'هوایی',naval:'دریایی',missile:'موشکی',defense:'پدافند'};
+  for(let y=1;y<=10;y++)for(let x=1;x<=10;x++){
+   const cell=document.createElement('button');cell.type='button';cell.className='front-cell';cell.setAttribute('aria-label','خانه '+x+','+y);
+   const objective=objectives.find(o=>Number(o.x)===x&&Number(o.y)===y),at=units.filter(u=>Number(u.x)===x&&Number(u.y)===y);
+   if(objective){cell.classList.add('front-objective');const ob=document.createElement('small');ob.textContent=objective.label;cell.append(ob);if(objective.controller_country_id)cell.classList.add(Number(objective.controller_country_id)===Number(r.my_country_id)?'objective-mine':'objective-enemy')}
+   if(at.length){cell.classList.add(at.some(u=>Number(u.country_id)===Number(r.my_country_id))?'front-friendly':'front-hostile');const marker=document.createElement('span');marker.className='front-marker';marker.textContent=at.map(u=>(branchName[u.branch]||u.branch).slice(0,1)+' '+Number(u.strength).toLocaleString('fa-IR')).join(' / ');cell.append(marker)}
+   cell.onclick=async()=>{
+    const picked=selectedFrontUnits[warId],own=units.find(u=>Number(u.id)===Number(picked));
+    if(!own){const mine=at.find(u=>Number(u.country_id)===Number(r.my_country_id));if(mine){selectedFrontUnits[warId]=mine.id;loadWarFront(warId,true)}else if(at.length)alert('این یگان متعلق به کشور مقابل است.');return}
+    const enemy=at.find(u=>Number(u.country_id)!==Number(r.my_country_id));
+    try{if(enemy){const out=await api('/wars/'+warId+'/front/attack',{method:'POST',body:JSON.stringify({unit_id:own.id,target_unit_id:enemy.id})});alert(out.message+' میزان خسارت: '+out.damage)}else{const out=await api('/wars/'+warId+'/front/move',{method:'POST',body:JSON.stringify({unit_id:own.id,x,y})});alert(out.message)}delete selectedFrontUnits[warId];await loadWarFront(warId,true);await loadWars()}catch(e){alert(e.message)}
+   };grid.append(cell);
+  }
+  box.append(grid);const summary=document.createElement('p');summary.className='front-status';summary.textContent=objectives.map(o=>o.label+': '+(o.controller_country_id?(Number(o.controller_country_id)===Number(r.my_country_id)?'در کنترل شما':'در کنترل دشمن'):'بی‌طرف')).join(' · ');box.append(summary);
+  if(!units.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='هنوز یگانی در میدان مستقر نشده است. از فروشگاه تجهیزات نظامی یگان تهیه کن و نقشه را تازه‌سازی کن.';box.append(empty)}
+ }catch(e){if(!silent)box.textContent=e.message}
+}
 async function loadWars(){
  const box=$('#warList');if(!box)return;if(!player){box.textContent='برای مشاهده جنگ‌ها وارد حساب شو.';return}
  try{
   const r=await api('/wars');box.innerHTML='';if(!r.wars.length){box.textContent='جنگی برای کشور شما ثبت نشده است.';return}
   r.wars.forEach(w=>{
-   const row=document.createElement('div');row.className='offer-row';
-   const info=document.createElement('span');const states={pending:'در انتظار پاسخ',active:'در جریان',ended:'پایان‌یافته',rejected:'ردشده'};
-   info.textContent=w.attacker_name+' ← '+w.defender_name+' · '+states[w.status]+' · دور '+Number(w.round_no)+'/۳ · امتیاز '+w.attacker_points+' - '+w.defender_points+(w.winner_name?' · برنده: '+w.winner_name:'');
-   row.append(info);
-   if(w.status==='pending'&&w.my_side==='defender'){
-    for(const status of ['accepted','rejected']){const b=document.createElement('button');b.className='secondary';b.textContent=status==='accepted'?'پذیرش جنگ':'رد جنگ';b.onclick=async()=>{try{await api('/wars/'+w.id+'/respond',{method:'POST',body:JSON.stringify({status})});await loadWars()}catch(e){alert(e.message)}};row.append(b)}
-   }
-   if(w.status==='active'){
-    const round=Number(w.round_no)+1,done=Number(w[w.my_side+'_action_round'])===round;
-    if(!done){const select=document.createElement('select');select.innerHTML='<option value="land">زمینی</option><option value="air">هوایی</option><option value="naval">دریایی</option>';const b=document.createElement('button');b.className='primary';b.textContent='ثبت اقدام این دور';b.onclick=async()=>{try{const out=await api('/wars/'+w.id+'/engage',{method:'POST',body:JSON.stringify({branch:select.value})});alert('امتیاز اقدام شما: '+out.score);await loadWars();await loadWorld()}catch(e){alert(e.message)}};row.append(select,b)}else{const wait=document.createElement('small');wait.textContent='اقدام این دور ثبت شد؛ منتظر طرف مقابل';row.append(wait)}
+   const row=document.createElement('div');row.className='offer-row';const info=document.createElement('span');const states={pending:'در انتظار پاسخ',active:'در جریان',ended:'پایان‌یافته',rejected:'ردشده'};
+   info.textContent=w.attacker_name+' ← '+w.defender_name+' · '+states[w.status]+' · دور '+Number(w.round_no)+'/۳ · امتیاز '+w.attacker_points+' - '+w.defender_points+(w.winner_name?' · برنده: '+w.winner_name:'');row.append(info);
+   if(w.status==='pending'&&w.my_side==='defender')for(const status of ['accepted','rejected']){const b=document.createElement('button');b.className='secondary';b.textContent=status==='accepted'?'پذیرش جنگ':'رد جنگ';b.onclick=async()=>{try{await api('/wars/'+w.id+'/respond',{method:'POST',body:JSON.stringify({status})});await loadWars()}catch(e){alert(e.message)}};row.append(b)}
+   if(w.status==='active'){const round=Number(w.round_no)+1,done=Number(w[w.my_side+'_action_round'])===round;if(!done){const select=document.createElement('select');select.innerHTML='<option value="land">زمینی</option><option value="air">هوایی</option><option value="naval">دریایی</option>';const b=document.createElement('button');b.className='primary';b.textContent='ثبت اقدام این دور';b.onclick=async()=>{try{const out=await api('/wars/'+w.id+'/engage',{method:'POST',body:JSON.stringify({branch:select.value})});alert('امتیاز اقدام شما: '+out.score);await loadWars();await loadWorld()}catch(e){alert(e.message)}};row.append(select,b)}else{const wait=document.createElement('small');wait.textContent='اقدام این دور ثبت شد؛ منتظر طرف مقابل';row.append(wait)}
+    const front=document.createElement('div');front.id='warFront-'+w.id;front.className='war-front';front.dataset.warId=w.id;row.append(front);loadWarFront(w.id);
    }
    box.append(row);
   });
@@ -134,6 +158,7 @@ async function loadWars(){
 }
 $('#refreshWars')?.addEventListener('click',loadWars);
 $('#declareWar')?.addEventListener('click',async()=>{if(!player||!myCountry){alert('ابتدا وارد حساب شو و کشور انتخاب کن.');return}const target=Number($('#warTarget').value);if(!Number.isInteger(target)||target<1||target>30){alert('شناسه کشور مقصد باید بین ۱ تا ۳۰ باشد.');return}try{await api('/wars/declare',{method:'POST',body:JSON.stringify({target_country_id:target})});$('#warTarget').value='';await loadWars();alert('اعلان جنگ ثبت شد؛ کشور مقصد باید پاسخ دهد.')}catch(e){alert(e.message)}});
+setInterval(()=>document.querySelectorAll('.war-front[data-war-id]').forEach(el=>loadWarFront(el.dataset.warId,true)),15000);
 function renderRankRows(target,rows,mode='points'){
  const box=$(target);if(!box)return;box.innerHTML='';
  if(!rows||!rows.length){box.textContent='هنوز نتیجه‌ای برای نمایش ثبت نشده است.';return}
