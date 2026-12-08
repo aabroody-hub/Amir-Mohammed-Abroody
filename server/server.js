@@ -25,8 +25,8 @@ async function ensureAuthSchema(){
  `);
 }
 function normalizePhone(value){
- const phone=String(value||'').replace(/[\\s().-]/g,'');
- return /^\\+?[1-9]\\d{7,14}$/.test(phone)?phone:null;
+ const phone=String(value||'').replace(/[\s().-]/g,'');
+ return /^\+?[1-9]\d{7,14}$/.test(phone)?phone:null;
 }
 function codeDigest(code){return crypto.createHash('sha256').update(String(code)+'|'+JWT_SECRET).digest('hex')}
 
@@ -74,7 +74,7 @@ app.post('/api/auth/request-code',asyncRoute(async(req,res)=>{
 }));
 app.post('/api/auth/verify-code',asyncRoute(async(req,res)=>{
  const phone=normalizePhone(req.body.phone),code=String(req.body.code||'').trim();
- if(!phone||!/^\\d{6}$/.test(code))return res.status(400).json({error:'شماره تلفن یا کد شش‌رقمی معتبر نیست.'});
+ if(!phone||!/^\d{6}$/.test(code))return res.status(400).json({error:'شماره تلفن یا کد شش‌رقمی معتبر نیست.'});
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
@@ -90,7 +90,7 @@ app.post('/api/auth/verify-code',asyncRoute(async(req,res)=>{
   }
   let p=(await client.query('SELECT id,username,role,display_name,phone FROM players WHERE phone=$1 FOR UPDATE',[phone])).rows[0];
   if(!p){
-   const username='p'+phone.replace(/\\D/g,'').slice(-18),randomPassword=crypto.randomBytes(32).toString('hex'),passwordHash=await bcrypt.hash(randomPassword,12);
+   const username='p'+phone.replace(/\D/g,'').slice(-18),randomPassword=crypto.randomBytes(32).toString('hex'),passwordHash=await bcrypt.hash(randomPassword,12);
    const created=await client.query("INSERT INTO players(username,password_hash,role,display_name,phone) VALUES($1,$2,'player',$3,$4) RETURNING id,username,role,display_name,phone",[username,passwordHash,row.display_name||'فرمانده',phone]);
    p=created.rows[0];
   }
