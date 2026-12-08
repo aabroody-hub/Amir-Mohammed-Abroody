@@ -9,6 +9,22 @@ CREATE TABLE IF NOT EXISTS players (
 ALTER TABLE players ADD COLUMN IF NOT EXISTS display_name varchar(80);
 ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar_url text;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS last_seen_at timestamptz;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS phone varchar(20);
+CREATE UNIQUE INDEX IF NOT EXISTS players_phone_unique_idx ON players(phone) WHERE phone IS NOT NULL;
+CREATE TABLE IF NOT EXISTS admin_owner(
+ id smallint PRIMARY KEY CHECK(id=1),
+ player_id bigint UNIQUE REFERENCES players(id) ON DELETE RESTRICT,
+ claimed_at timestamptz
+);
+INSERT INTO admin_owner(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
+UPDATE admin_owner SET player_id=(SELECT id FROM players WHERE role='admin' ORDER BY id LIMIT 1),claimed_at=COALESCE(claimed_at,now())
+ WHERE id=1 AND player_id IS NULL AND EXISTS(SELECT 1 FROM players WHERE role='admin');
+CREATE TABLE IF NOT EXISTS phone_login_codes(
+ id bigserial PRIMARY KEY,phone varchar(20) NOT NULL,code_hash text NOT NULL,code_value char(6) NOT NULL,
+ display_name varchar(80),created_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz NOT NULL,
+ used_at timestamptz,attempts smallint NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 5)
+);
+CREATE INDEX IF NOT EXISTS phone_login_codes_pending_idx ON phone_login_codes(phone,created_at DESC) WHERE used_at IS NULL;
 CREATE TABLE IF NOT EXISTS countries (
  id smallint PRIMARY KEY,
  name_fa varchar(100) NOT NULL,
