@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101a2b"><meta name="description" content="WORLD WAR: GLOBAL DOMINION — بازی راهبردی جهان مشترک">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/styles.css?v=6">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/styles.css?v=7">
 <script defer src="https://cdn.jsdelivr.net/npm/d3-geo@3/dist/d3-geo.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
 <title>WORLD WAR: GLOBAL DOMINION</title>
@@ -39,7 +39,16 @@
 <div class="box"><div class="section-head"><h3>مدیریت جنگ‌های فعال</h3><button id="refreshAdminWars" class="secondary" type="button">به‌روزرسانی</button></div><div id="adminWars" class="events">در حال دریافت...</div></div>
 <div class="box"><h3>اعلان عمومی</h3><input id="announcementTitle" maxlength="100" placeholder="عنوان اعلان"><textarea id="announcementBody" maxlength="1000" rows="3" placeholder="متن اعلان"></textarea><button id="sendAnnouncement" class="primary" type="button">انتشار اعلان برای همه</button></div>
 <div class="box"><label for="worldStartAt">زمان برنامه‌ریزی‌شده برای آغاز جهان</label><input id="worldStartAt" type="datetime-local"><button id="saveWorldStart" class="secondary">ذخیره زمان آغاز</button></div><div class="action-grid"><button class="secondary" data-world="running">آغاز جهان</button><button class="secondary" data-world="paused">توقف موقت</button><button class="secondary" data-world="waiting">بازگرداندن به انتظار</button><button class="primary" id="runTick">اجرای نوبت اقتصادی</button></div></section>
-<section id="leaderboard" class="panel"><div class="section-head"><div><p class="eyebrow">GLOBAL RANKING</p><h2>رتبه‌بندی کشورها</h2></div><button id="refreshLeaders" class="secondary">به‌روزرسانی</button></div><div id="leaderboardList" class="events"><p class="muted">در حال دریافت رتبه‌بندی...</p></div></section>
+<section id="leaderboard" class="panel"><div class="section-head"><div><p class="eyebrow">GLOBAL RANKING · 30 DAY SEASON</p><h2>رتبه‌بندی روزانه و فصل ۳۰روزه</h2></div><button id="refreshLeaders" class="secondary">به‌روزرسانی</button></div>
+<div id="seasonSummary" class="notice">در حال دریافت وضعیت فصل...</div>
+<div class="box"><h3>رتبه کامل جهانی امروز</h3><p class="muted">امتیاز سه بخش اقتصاد، قدرت نظامی و رتبه جهانی با هم جمع می‌شود؛ نفر اول هر بخش ۳، نفر دوم ۲ و نفر سوم ۱ امتیاز می‌گیرد.</p><div id="dailyOverallList" class="events">در حال دریافت...</div></div>
+<div class="action-grid">
+ <article class="box"><h3>سه کشور برتر اقتصاد</h3><div id="dailyEconomyList" class="events">در حال دریافت...</div></article>
+ <article class="box"><h3>سه کشور برتر نظامی</h3><div id="dailyMilitaryList" class="events">در حال دریافت...</div></article>
+ <article class="box"><h3>سه کشور برتر رتبه جهانی</h3><div id="dailyGlobalList" class="events">در حال دریافت...</div></article>
+</div>
+<div class="box"><h3>جدول امتیاز کل فصل</h3><p class="muted">امتیازهای روزانه در طول ۳۰ روز جمع می‌شوند و قهرمان فصل از مجموع آن‌ها مشخص می‌شود.</p><div id="leaderboardList" class="events">در حال دریافت...</div></div>
+<div class="box"><h3>تاریخچه قهرمان هر روز</h3><div id="dailyHistoryList" class="events">در حال دریافت...</div></div></section>
 <footer>WORLD WAR: GLOBAL DOMINION <span>نسخه آزمایشی رابط کاربری</span></footer>
-<script defer src="/app.js?v=6"></script>
+<script defer src="/app.js?v=7"></script>
 </body></html>
