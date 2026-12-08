@@ -232,3 +232,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .tabs{padding-top:18px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 22px;padding:22px 14px;text-align:center}
+footer .creator-credit{color:#8eabc0}
+footer .creator-credit b{color:#d8e7f2;letter-spacing:.3px}
