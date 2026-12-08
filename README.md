@@ -25,7 +25,9 @@ A Persian-first, mobile-friendly browser strategy game (PWA) with a Node.js/Expr
 - Profile avatar uploads stored in PostgreSQL (PNG/JPEG/WEBP, up to 1 MB)
 - Public leaderboard and event feed
 - Editable player display name
-- Admin controls for scheduling, starting, pausing, and manually advancing the world
+- Admin controls for scheduling, starting, pausing, changing turn speed, and manually advancing the world
+- Admin moderation for player bans, country ownership/resources, message deletion, and global announcements
+- Diplomacy effects: non-aggression/alliance pacts block war declarations, sanctions block trade, and accepted peace proposals end active wars
 - World clock pause/resume across graceful server shutdown and restart; downtime is not converted into missed turns
 
 The map geometry is served from the public `world-atlas` CDN and is based on Natural Earth country boundaries. The map falls back to the country list if the external map libraries or data are unavailable.
