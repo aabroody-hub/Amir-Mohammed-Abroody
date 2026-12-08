@@ -94,11 +94,13 @@ async function ensureAuthSchema(){
    updated_at timestamptz NOT NULL DEFAULT now(),UNIQUE(war_id,country_id,unit_type)
   );
   CREATE INDEX IF NOT EXISTS war_front_units_war_idx ON war_front_units(war_id,country_id);
+  ALTER TABLE war_front_objectives ADD COLUMN IF NOT EXISTS reward_credits integer NOT NULL DEFAULT 0;
   CREATE TABLE IF NOT EXISTS war_front_objectives(
    id bigserial PRIMARY KEY,war_id bigint NOT NULL REFERENCES game_wars(id) ON DELETE CASCADE,
    objective_code varchar(20) NOT NULL,label varchar(60) NOT NULL,
    x smallint NOT NULL CHECK(x BETWEEN 1 AND 10),y smallint NOT NULL CHECK(y BETWEEN 1 AND 10),
    controller_country_id smallint REFERENCES countries(id) ON DELETE SET NULL,
+   reward_credits integer NOT NULL DEFAULT 0 CHECK(reward_credits>=0),
    UNIQUE(war_id,objective_code)
   );
 
@@ -301,7 +303,7 @@ app.get('/api/wars/:id/front',auth,asyncRoute(async(req,res)=>{
   if(!q.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'جنگ یا دسترسی شما پیدا نشد.'})}
   const war=q.rows[0],myCountryId=Number(war.attacker_owner)===Number(req.user.id)?Number(war.attacker_country_id):Number(war.defender_country_id);
   if(war.status==='active'){
-   await client.query(`INSERT INTO war_front_objectives(war_id,objective_code,label,x,y) VALUES ($1,'north','پایگاه شمالی',5,2),($1,'central','مرکز فرماندهی',5,5),($1,'south','گذرگاه جنوبی',5,8) ON CONFLICT(war_id,objective_code) DO NOTHING`,[war.id]);
+   await client.query(`INSERT INTO war_front_objectives(war_id,objective_code,label,x,y,reward_credits) VALUES ($1,'north','شهرک شمالی',5,2,300),($1,'central','مرکز صنعتی',5,5,500),($1,'south','بندر جنوبی',5,8,400) ON CONFLICT(war_id,objective_code) DO NOTHING`,[war.id]);
    await client.query(`INSERT INTO war_front_units(war_id,country_id,unit_type,branch,x,y,strength,combat_power) SELECT $1,u.country_id,u.unit_type,u.branch,CASE WHEN u.country_id=$2 THEN 2 ELSE 9 END,CASE u.branch WHEN 'land' THEN 2 WHEN 'air' THEN 4 WHEN 'naval' THEN 7 WHEN 'missile' THEN 9 ELSE 6 END,u.quantity,u.combat_power FROM country_military_units u WHERE u.country_id IN ($2,$3) AND u.quantity>0 ON CONFLICT(war_id,country_id,unit_type) DO NOTHING`,[war.id,war.attacker_country_id,war.defender_country_id]);
   }
   const [units,objectives]=await Promise.all([client.query('SELECT id,country_id,unit_type,branch,x,y,strength,combat_power,updated_at FROM war_front_units WHERE war_id=$1 AND strength>0 ORDER BY country_id,branch,unit_type',[war.id]),client.query('SELECT id,objective_code,label,x,y,controller_country_id FROM war_front_objectives WHERE war_id=$1 ORDER BY y',[war.id])]);
@@ -321,8 +323,9 @@ app.post('/api/wars/:id/front/move',auth,asyncRoute(async(req,res)=>{
   if(u.status!=='active'){await client.query('ROLLBACK');return res.status(409).json({error:'این جبهه دیگر فعال نیست.'})}
   if(Math.abs(Number(u.x)-x)+Math.abs(Number(u.y)-y)>2){await client.query('ROLLBACK');return res.status(400).json({error:'برد حرکت هر دستور حداکثر دو خانه است.'})}
   const moved=await client.query('UPDATE war_front_units SET x=$2,y=$3,updated_at=now() WHERE id=$1 RETURNING *',[unitId,x,y]);
-  await client.query('UPDATE war_front_objectives SET controller_country_id=$3 WHERE war_id=$1 AND x=$2 AND y=$4',[req.params.id,x,mine,y]);
-  await client.query('COMMIT');res.json({unit:moved.rows[0],message:'موقعیت یگان به‌روزرسانی شد.'});
+  const captured=await client.query('UPDATE war_front_objectives SET controller_country_id=$3 WHERE war_id=$1 AND x=$2 AND y=$4 AND controller_country_id IS DISTINCT FROM $3 RETURNING label,reward_credits',[req.params.id,x,mine,y]);
+  if(captured.rowCount&&Number(captured.rows[0].reward_credits)>0)await client.query('UPDATE country_economy SET treasury=treasury+$2,updated_at=now() WHERE country_id=$1',[mine,captured.rows[0].reward_credits]);
+  await client.query('COMMIT');res.json({unit:moved.rows[0],captured:captured.rows[0]||null,message:captured.rowCount?'هدف '+captured.rows[0].label+' تصرف شد؛ پاداش '+captured.rows[0].reward_credits+' اعتبار به خزانه افزوده شد.':'موقعیت یگان به‌روزرسانی شد.'});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
 app.post('/api/wars/:id/front/attack',auth,asyncRoute(async(req,res)=>{
