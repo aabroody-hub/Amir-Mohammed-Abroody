@@ -20,6 +20,8 @@ A Persian-first, mobile-friendly browser strategy game (PWA) with a Node.js/Expr
 - Diplomatic proposals and accept/reject responses
 - Global chat API and database-backed event history
 - Abstract land, air, and naval readiness upgrades
+- Player-declared wars with defender response, three-round abstract engagements, readiness-based scoring, and war results
+- Profile avatar uploads stored in PostgreSQL (PNG/JPEG/WEBP, up to 1 MB)
 - Public leaderboard and event feed
 - Editable player display name
 - Admin controls for scheduling, starting, pausing, and manually advancing the world

@@ -78,6 +78,24 @@ CREATE TABLE IF NOT EXISTS diplomacy_treaties (
  updated_at timestamptz NOT NULL DEFAULT now(),
  CHECK(proposer_country_id<>target_country_id)
 );
+CREATE TABLE IF NOT EXISTS game_wars(
+ id bigserial PRIMARY KEY,
+ attacker_country_id smallint NOT NULL REFERENCES countries(id),
+ defender_country_id smallint NOT NULL REFERENCES countries(id),
+ status varchar(16) NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','ended','rejected')),
+ round_no smallint NOT NULL DEFAULT 0 CHECK(round_no BETWEEN 0 AND 3),
+ attacker_points integer NOT NULL DEFAULT 0,
+ defender_points integer NOT NULL DEFAULT 0,
+ attacker_action_round smallint NOT NULL DEFAULT 0,
+ defender_action_round smallint NOT NULL DEFAULT 0,
+ winner_country_id smallint REFERENCES countries(id),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ ended_at timestamptz,
+ CHECK(attacker_country_id<>defender_country_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS game_wars_one_open_pair_idx ON game_wars(LEAST(attacker_country_id,defender_country_id),GREATEST(attacker_country_id,defender_country_id)) WHERE status IN ('pending','active');
+CREATE INDEX IF NOT EXISTS game_wars_status_idx ON game_wars(status,updated_at DESC);
 CREATE TABLE IF NOT EXISTS game_messages (
  id bigserial PRIMARY KEY,
  player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,
