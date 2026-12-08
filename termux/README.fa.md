@@ -14,16 +14,12 @@ https://f-droid.org/packages/com.termux/
 Termux را باز کن و این دستور را اجرا کن:
 
 ```bash
-pkg update -y && pkg install -y git nodejs-lts cloudflared openssl-tool
-```
-
-سپس مخزن بازی را دریافت و نصب کن:
-
-```bash
+pkg update -y && pkg install -y git
 git clone https://github.com/aabroody-hub/Amir-Mohammed-Abroody.git ~/wwgd
-cd ~/wwgd/server
-npm install
+bash ~/wwgd/termux/install.sh
 ```
+
+اسکریپت نصب، Node.js، Cloudflared و ابزارهای لازم را نصب می‌کند و وابستگی‌های بازی را دریافت می‌کند.
 
 ## ۳. تنظیم پایگاه داده و کد مدیر
 
