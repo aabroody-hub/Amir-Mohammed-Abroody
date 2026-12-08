@@ -15,3 +15,16 @@
 #profileDialog label{display:block;color:var(--muted);font-size:12px;margin:12px 0 5px}
 #profileDialog input{width:100%;padding:10px;background:#091321;border:1px solid var(--line);border-radius:9px;color:#fff;font:inherit}
 .avatar-preview{width:112px;height:112px;object-fit:cover;border-radius:50%;display:block;margin:10px auto;border:2px solid var(--gold)}
+
+.world-map{width:100%;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:radial-gradient(ellipse at 50% 45%,#17334a,#081321 72%);padding:8px;margin:12px 0}
+.world-map svg{display:block;width:100%;height:auto;min-height:180px}
+.world-country{fill:#34475b;stroke:#9aadc0;stroke-width:.65;vector-effect:non-scaling-stroke;transition:fill .15s,opacity .15s}
+.world-country.is-selectable{fill:#376b67;cursor:pointer}
+.world-country.is-selectable:hover{fill:#70b9a2;stroke:#fff;stroke-width:1.5}
+.world-country.is-owned{fill:#9a7138}
+.world-country.is-mine{fill:#36a9b5;stroke:#e6d39d;stroke-width:1.4}
+.map-legend{display:flex;flex-wrap:wrap;gap:18px;color:var(--muted);font-size:12px}
+.map-legend span{display:flex;align-items:center;gap:7px}
+.map-legend i{width:13px;height:13px;border-radius:4px;display:inline-block}
+.legend-free{background:#376b67}.legend-owned{background:#9a7138}.legend-mine{background:#36a9b5}
+.map-note{font-size:12px}

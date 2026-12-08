@@ -6,6 +6,7 @@ A Persian-first, mobile-friendly browser strategy game (PWA) with a Node.js/Expr
 
 - Persian RTL responsive interface and installable PWA shell
 - 30 seeded countries stored in PostgreSQL
+- Interactive world map with country borders based on Natural Earth 1:50m data; 30 game countries are highlighted by ownership and selectable on the map
 - Registration/login with bcrypt password hashing and 7-day JWT sessions
 - Permanent single-owner admin claim stored in PostgreSQL; subsequent users cannot become admin even if they know the bootstrap key
 - Phone-based one-time login codes: admin-only dashboard display, 10-minute expiry, five-attempt limit, single-use verification
@@ -27,6 +28,8 @@ A Persian-first, mobile-friendly browser strategy game (PWA) with a Node.js/Expr
 - Admin controls for scheduling, starting, pausing, and manually advancing the world
 - World clock pause/resume across graceful server shutdown and restart; downtime is not converted into missed turns
 
+The map geometry is served from the public `world-atlas` CDN and is based on Natural Earth country boundaries. The map falls back to the country list if the external map libraries or data are unavailable.
+
 ## Local backend setup
 
 Requirements: Node.js 20+ and PostgreSQL.
@@ -47,7 +50,7 @@ The first account must provide the private `ADMIN_BOOTSTRAP_KEY` and a phone num
 
 ## Not yet complete
 
-This is an active development build, **not yet a finished or deployed multiplayer game**. Remaining work includes a full interactive geographic map, avatar upload/storage, deeper market price simulation, expanded warfare and diplomacy, integration tests, and a complete security review. Military gameplay is currently abstract readiness management, not a tactical combat simulator.
+This is an active development build, **not yet a finished or deployed multiplayer game**. Remaining work includes deeper market price simulation, more diplomacy controls, integration tests, and a complete security review. Military gameplay is currently abstract readiness management, not a tactical combat simulator.
 
 ## Hosting status
 

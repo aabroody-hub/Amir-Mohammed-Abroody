@@ -1,12 +1,43 @@
 'use strict';
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const API='/api';let token=localStorage.getItem('wwgd-token')||'',player=null,countries=[],myCountry=null,events=[],pendingAvatarData='';
+let worldTopologyPromise=null,lastMapSignature='';
 const demoNames=["ایران","آلمان","فرانسه","بریتانیا","ترکیه","روسیه","چین","ژاپن","هند","پاکستان","عربستان","مصر","برزیل","آرژانتین","کانادا","آمریکا","مکزیک","استرالیا","اندونزی","کره جنوبی","ایتالیا","اسپانیا","لهستان","اوکراین","سوئد","نروژ","آفریقای جنوبی","نیجریه","امارات","عراق"];
 async function api(path,opts={}){const res=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const data=await res.json().catch(()=>({error:'پاسخ سرور قابل خواندن نیست.'}));if(!res.ok)throw new Error(data.error||'درخواست ناموفق بود.');return data}
 function message(t){$('#authMessage').textContent=t}
 function renderAvatar(){const img=$('#avatarThumb');if(!img)return;if(player&&player.avatar_url){img.src=player.avatar_url;img.hidden=false}else{img.hidden=true;img.removeAttribute('src')}}
 function authUI(){ $('.admin-tab').hidden=!(player&&player.role==='admin'); $('#authBtn').textContent=player?('حساب: '+(player.display_name||player.username)):'ورود / ثبت‌نام';$('#connection').textContent=player?'متصل به جهان':'نیازمند ورود';renderAvatar();}
-async function loadWorld(){myCountry=null;try{const w=await api('/world');$('.status').textContent=w.world.status==='running'?'جهان در حال اجرا':w.world.status==='paused'?'جهان متوقف است':'جهان در انتظار آغاز';const c=await api('/countries');countries=c.countries;$('#connection').textContent=player?'حساب متصل · جهان آنلاین':'سرور در دسترس';renderCountries();if(player){const mine=await api('/me/country');myCountry=mine.country;renderStats();renderCountries();}}catch(e){$('#connection').textContent='حالت نمایشی / سرور در دسترس نیست';countries=[];renderCountries();}}
+async function loadWorld(){myCountry=null;try{const w=await api('/world');$('.status').textContent=w.world.status==='running'?'جهان در حال اجرا':w.world.status==='paused'?'جهان متوقف است':'جهان در انتظار آغاز';const c=await api('/countries');countries=c.countries;$('#connection').textContent=player?'حساب متصل · جهان آنلاین':'سرور در دسترس';renderCountries();renderWorldMap();if(player){const mine=await api('/me/country');myCountry=mine.country;renderStats();renderCountries();renderWorldMap();}}catch(e){$('#connection').textContent='حالت نمایشی / سرور در دسترس نیست';countries=[];renderCountries();}}
+function mapNameKey(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+async function renderWorldMap(){
+ const box=$('#worldMap');if(!box)return;
+ const signature=countries.map(c=>c.id+':'+(c.owner_id||0)).join('|')+':'+(player?.id||0);if(signature===lastMapSignature&&box.querySelector('svg'))return;lastMapSignature=signature;
+ if(!window.d3||!window.topojson){box.textContent='کتابخانه نقشه بارگذاری نشد؛ فهرست کشورها همچنان قابل استفاده است.';return}
+ try{
+  if(!worldTopologyPromise)worldTopologyPromise=fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then(r=>{if(!r.ok)throw new Error('نقشه دریافت نشد');return r.json()});
+  const topology=await worldTopologyPromise,collection=topojson.feature(topology,topology.objects.countries),features=collection.features;
+  const width=1000,height=500,projection=d3.geoNaturalEarth1().fitExtent([[12,12],[width-12,height-12]],collection),path=d3.geoPath(projection);
+  const byName=new Map(countries.map(c=>[mapNameKey(c.name_en),c]));
+  const aliases={'unitedstatesofamerica':'unitedstates','republicofkorea':'southkorea','korearepublicof':'southkorea','turkiye':'turkey'};
+  const svg=d3.create('svg').attr('viewBox','0 0 '+width+' '+height).attr('role','img').attr('aria-label','نقشه سیاسی جهان');
+  svg.append('g').selectAll('path').data(features).join('path')
+   .attr('class',feature=>{
+    let key=mapNameKey(feature.properties?.name);key=aliases[key]||key;
+    const c=byName.get(key);if(!c)return 'world-country';
+    return 'world-country '+(c.owner_id?(player&&String(c.owner_id)===String(player.id)?'is-mine':'is-owned'):'is-selectable');
+   })
+   .attr('d',path)
+   .on('click',(event,feature)=>{
+    let key=mapNameKey(feature.properties?.name);key=aliases[key]||key;
+    const c=byName.get(key);if(!c)return;
+    if(c.owner_id){alert(c.name_fa+' قبلاً انتخاب شده است.');return}
+    if(myCountry){alert('شما قبلاً کشور خود را انتخاب کرده‌اید.');return}
+    claim(c);
+   })
+   .append('title').text(feature=>feature.properties?.name||'کشور');
+  box.replaceChildren(svg.node());
+ }catch(e){box.textContent='نقشه آنلاین در دسترس نیست؛ فهرست کشورها را از پایین انتخاب کن.'}
+}
 function renderCountries(){const list=countries.length?countries:demoNames.map((name,i)=>({id:i+1,name_fa:name,owner_id:null,owner_name:null}));const grid=$('#countryGrid');grid.innerHTML='';list.forEach(c=>{const card=document.createElement('article');card.className='country';const info=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small'),btn=document.createElement('button');b.textContent=c.name_fa;small.textContent=c.owner_id?(c.owner_name||'کشور تصاحب شده'):'آزاد';btn.textContent=c.owner_id?'دارای مالک':'انتخاب کشور';btn.disabled=!!c.owner_id||!player||!!myCountry;btn.addEventListener('click',()=>claim(c));info.append(b,small);card.append(info,btn);grid.append(card)})}
 async function claim(c){if(!player){$('#authDialog').showModal();message('برای انتخاب کشور ابتدا وارد حساب شو.');return}$('#dialogTitle').textContent='انتخاب '+c.name_fa;$('#dialogText').textContent='مالکیت این کشور به حساب شما ثبت می‌شود و قابل انتقال نیست. ادامه می‌دهید؟';const dlg=$('#claimDialog');dlg.showModal();$('#confirmClaim').onclick=async e=>{e.preventDefault();try{await api('/countries/claim',{method:'POST',body:JSON.stringify({country_id:c.id})});dlg.close();await loadWorld();events.unshift('کشور '+c.name_fa+' با موفقیت به شما واگذار شد.');renderEvents()}catch(err){alert(err.message)}}}
 function renderStats(){if(!myCountry)return;$('#resFood').textContent=Number(myCountry.food||0).toLocaleString('fa-IR');$('#resEnergy').textContent=Number(myCountry.energy||0).toLocaleString('fa-IR');$('#resFuel').textContent=Number(myCountry.fuel||0).toLocaleString('fa-IR');$('#resRaw').textContent=Number(myCountry.raw_materials||0).toLocaleString('fa-IR');$('#resSteel').textContent=Number(myCountry.steel||0).toLocaleString('fa-IR');$('#resMachinery').textContent=Number(myCountry.machinery||0).toLocaleString('fa-IR');$('#resElectronics').textContent=Number(myCountry.electronics||0).toLocaleString('fa-IR');$('#resConsumer').textContent=Number(myCountry.consumer_goods||0).toLocaleString('fa-IR');$('#resMedicine').textContent=Number(myCountry.medicine||0).toLocaleString('fa-IR');$('#taxRate').value=Number(myCountry.tax_rate||0);$('#treasury').textContent=Number(myCountry.treasury||0).toLocaleString('fa-IR');$('#population').textContent=Number(myCountry.population||0).toLocaleString('fa-IR');$('#economy').textContent=myCountry.industry_level||1;$('#rank').textContent='—';$('#landReadiness').textContent=Number(myCountry.land_readiness||0).toLocaleString('fa-IR')+'٪';$('#airReadiness').textContent=Number(myCountry.air_readiness||0).toLocaleString('fa-IR')+'٪';$('#navalReadiness').textContent=Number(myCountry.naval_readiness||0).toLocaleString('fa-IR')+'٪'}
