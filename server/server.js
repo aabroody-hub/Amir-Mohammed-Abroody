@@ -269,7 +269,7 @@ app.post('/api/wars/:id/engage',auth,asyncRoute(async(req,res)=>{
   const readiness=Number(military.rows[0]?.readiness||0),cost=600+readiness*10;
   const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[countryId]);
   if(Number(funds.rows[0]?.treasury||0)<cost){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه برای این عملیات کافی نیست.'})}
-  const force=await client.query('SELECT COALESCE(SUM(quantity*combat_power),0)::bigint AS power FROM country_military_units WHERE country_id=$1 AND branch=$2',[countryId,branch]);
+  const force=await client.query("SELECT COALESCE(SUM(quantity*combat_power),0)::bigint AS power FROM country_military_units WHERE country_id=$1 AND (branch=$2 OR ($2='air' AND branch='defense') OR ($2='land' AND branch='missile'))",[countryId,branch]);
   const score=readiness+Math.min(80,Math.floor(Number(force.rows[0]?.power||0)/10))+crypto.randomInt(0,16);
   await client.query('UPDATE country_economy SET treasury=treasury-$2,updated_at=now() WHERE country_id=$1',[countryId,cost]);
   await client.query('UPDATE country_military SET '+fields[branch]+'=GREATEST(0,'+fields[branch]+'-1),updated_at=now() WHERE country_id=$1',[countryId]);
