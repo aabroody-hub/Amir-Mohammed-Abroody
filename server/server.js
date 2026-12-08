@@ -315,7 +315,7 @@ app.get('/api/wars/:id/front',auth,asyncRoute(async(req,res)=>{
   const q=await client.query(`SELECT w.*,a.name_fa AS attacker_name,d.name_fa AS defender_name,a.owner_id AS attacker_owner,d.owner_id AS defender_owner FROM game_wars w JOIN countries a ON a.id=w.attacker_country_id JOIN countries d ON d.id=w.defender_country_id WHERE w.id=$1`,[req.params.id]);
   if(!q.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'جنگ یا دسترسی شما پیدا نشد.'})}
   const war=q.rows[0];
-  await client.query("INSERT INTO war_front_participants(war_id,country_id,side) VALUES($1,$2,'attacker'),($1,$3,'defender') ON CONFLICT(war_id,country_id) DO NOTHING",[war.id]);
+  await client.query("INSERT INTO war_front_participants(war_id,country_id,side) VALUES($1,$2,'attacker'),($1,$3,'defender') ON CONFLICT(war_id,country_id) DO NOTHING",[war.id,war.attacker_country_id,war.defender_country_id]);
   await client.query(`INSERT INTO war_front_participants(war_id,country_id,side)
    SELECT $1,ally.id,$3 FROM diplomacy_treaties t JOIN countries ally ON ally.id=CASE WHEN t.proposer_country_id=$2 THEN t.target_country_id ELSE t.proposer_country_id END
    WHERE t.treaty_type='alliance' AND t.status='accepted' AND (t.proposer_country_id=$2 OR t.target_country_id=$2) AND ally.owner_id IS NOT NULL AND ally.id<>$2 AND ally.id<>$4
