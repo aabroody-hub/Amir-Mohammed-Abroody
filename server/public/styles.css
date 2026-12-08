@@ -51,3 +51,54 @@
 .objective-enemy{box-shadow:inset 0 0 0 2px #d77979}
 .front-marker{font-size:8px;line-height:1.2;text-align:center;overflow-wrap:anywhere;direction:rtl}
 @media(max-width:600px){.war-front{padding:8px}.front-grid{gap:2px}.front-cell{min-height:34px;padding:1px}.front-cell small{font-size:6px}.front-marker{font-size:7px}.front-head b{font-size:11px}}
+
+
+/* Premium mobile command interface */
+:root{--bg:#07111d;--panel:#101e2e;--panel2:#172b40;--line:#2b4359;--gold:#edc46e;--cyan:#6dd2d4;--muted:#9bafc3}
+body{background:radial-gradient(ellipse at 78% -8%,#24435c 0,transparent 42%),radial-gradient(ellipse at 4% 44%,#142a3c 0,transparent 34%),#07111d}
+.topbar{height:70px;border-bottom-color:#30485d;background:rgba(5,15,26,.88);box-shadow:0 12px 36px #0003}
+.brand-mark{min-width:43px;min-height:43px;display:grid;place-items:center;border:1px solid #f5d58e;box-shadow:0 5px 18px #c18a3a44}
+.brand b{font-size:14px;letter-spacing:1.4px}.brand small{font-size:9px;letter-spacing:2px}
+.shell{width:min(1180px,94%)}
+.hero{position:relative;isolation:isolate;padding:48px 26px 38px;margin:22px 0 18px;border:1px solid #304b62;border-radius:24px;overflow:hidden;background:linear-gradient(112deg,#172d43eF,#0b1828eF 65%,#14263a)}
+.hero:after{content:"";position:absolute;z-index:-1;inset:-60% -8% auto 48%;height:380px;border:1px solid #9bb3c022;border-radius:50%;box-shadow:0 0 0 28px #9bb3c010,0 0 0 58px #9bb3c00b,0 0 0 90px #9bb3c008}
+.hero h1{font-size:clamp(34px,6vw,62px);letter-spacing:-1.2px;text-shadow:0 8px 30px #0005}
+.hero .eyebrow{letter-spacing:2px}
+.world-orb{border:1px solid #b28b50;background:radial-gradient(circle at 35% 30%,#385773,#102035 70%);box-shadow:inset 0 0 24px #b5d5ef18,0 0 0 9px #b58c4b0d,0 0 55px #4e849044}
+.stats{gap:13px}.stats article,.resource-grid article,.feature,.action-grid article{border-color:#2b4359;background:linear-gradient(145deg,#172a3e,#0d1a29);box-shadow:0 10px 28px #0002;transition:transform .18s ease,border-color .18s ease}
+.stats article:hover,.resource-grid article:hover,.feature:hover,.action-grid article:hover{transform:translateY(-2px);border-color:#7c6847}
+.stats strong{font-size:clamp(20px,3vw,27px);text-shadow:0 0 22px #e5b85c25}
+.tabs{gap:8px;padding:20px 0 12px;scrollbar-width:thin}
+.tab{border:1px solid transparent;border-radius:11px;padding:10px 14px;transition:all .18s ease}
+.tab.active{border-color:#6b5838;background:linear-gradient(135deg,#3b3428,#1c2d40);box-shadow:inset 0 0 0 1px #e5b85c18}
+.primary{background:linear-gradient(135deg,#f1d28c,#c08a3b);box-shadow:0 7px 18px #b985382c;color:#151b23}
+button{transition:filter .16s ease,transform .16s ease}
+button:active{transform:scale(.98)}button:hover{filter:brightness(1.09)}
+.panel{padding-top:24px}
+.section-head{gap:12px;flex-wrap:wrap}
+.section-head h2{letter-spacing:-.3px}
+.events,.box,.world-map{border-color:#30485d;background:linear-gradient(145deg,#122338,#0b1726);box-shadow:0 12px 30px #0002}
+.country{border-color:#2c4359;background:linear-gradient(145deg,#1b3045,#102033);min-height:76px}
+.country button{background:#29475c;border:1px solid #46647a}
+.country button:disabled{border-color:#3c4d5d}
+.world-map{padding:12px;border-radius:19px}
+.world-map svg{filter:drop-shadow(0 8px 12px #0004)}
+footer{border-color:#2b4359;color:#91a5ba}
+input,select,textarea{accent-color:#d5aa5e}
+:focus-visible{outline:2px solid #e5b85c;outline-offset:3px}
+@media(max-width:700px){
+ .topbar{height:auto;min-height:64px;padding:9px 3%;gap:8px}
+ .top-actions{gap:6px}.top-actions button{padding:9px 10px;font-size:11px}
+ .brand{gap:8px}.brand b{font-size:12px}.brand-mark{min-width:38px;min-height:38px;padding:7px}
+ .shell{width:94%}
+ .hero{padding:28px 18px;margin:14px 0;border-radius:19px;gap:10px}
+ .hero h1{font-size:clamp(30px,8vw,42px)}
+ .world-orb{width:104px;height:104px}.world-orb b{font-size:33px}
+ .stats{gap:8px}.stats article,.resource-grid article{padding:13px;border-radius:12px}
+ .stats strong{font-size:21px}
+ .tabs{padding-top:15px}.tab{padding:9px 11px;font-size:12px}
+ .panel{padding-bottom:34px}
+ .country-grid{gap:8px}.country{padding:11px;min-height:72px}
+ .country button{padding:8px;font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
