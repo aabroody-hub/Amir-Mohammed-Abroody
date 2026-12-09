@@ -148,7 +148,7 @@ async function runAiCommanderCycle(pool){
    return {ran:false,reason:'world_not_running'};
   }
   const result=await runAiCommanders(db);
-  await db.query("INSERT INTO game_events(event_type,payload) VALUES('ai_commander_cycle',jsonb_build_object('commanders',$1,'admin_online',$2))",[result.commanders,result.admin_online]);
+  await db.query("INSERT INTO game_events(event_type,payload) VALUES('ai_commander_cycle',jsonb_build_object('commanders',$1::integer,'admin_online',$2::boolean))",[result.commanders,result.admin_online]);
   await db.query('COMMIT');
   return {ran:true,...result};
  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
