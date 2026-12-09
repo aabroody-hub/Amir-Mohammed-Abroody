@@ -92,6 +92,8 @@ async function ensureAuthSchema(){
   CREATE TABLE IF NOT EXISTS country_bulletins(id bigserial PRIMARY KEY,country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,author_player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,category varchar(20) NOT NULL DEFAULT 'tip' CHECK(category IN ('tip','announcement','trade','diplomacy','security')),title varchar(100) NOT NULL,body varchar(1000) NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
   CREATE INDEX IF NOT EXISTS country_bulletins_created_idx ON country_bulletins(created_at DESC);
   CREATE TABLE IF NOT EXISTS country_statements(country_id smallint PRIMARY KEY REFERENCES countries(id) ON DELETE CASCADE,author_player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,title varchar(120) NOT NULL,body varchar(2000) NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
+  CREATE TABLE IF NOT EXISTS political_action_statements(id bigserial PRIMARY KEY,country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,author_player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,action_path varchar(160) NOT NULL,statement varchar(2000) NOT NULL CHECK(length(trim(statement))>=10),created_at timestamptz NOT NULL DEFAULT now());
+  CREATE INDEX IF NOT EXISTS political_action_statements_created_idx ON political_action_statements(created_at DESC);
   CREATE INDEX IF NOT EXISTS country_statements_updated_idx ON country_statements(updated_at DESC);
   CREATE TABLE IF NOT EXISTS country_daily_reports(country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,report_date date NOT NULL,report jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(country_id,report_date));
   CREATE INDEX IF NOT EXISTS country_daily_reports_created_idx ON country_daily_reports(country_id,created_at DESC);
@@ -181,6 +183,21 @@ async function admin(req,res,next){
  try{const q=await pool.query('SELECT player_id FROM admin_owner WHERE id=1');if(!q.rowCount||String(q.rows[0].player_id)!==String(req.user.id))return res.status(403).json({error:'فقط مدیر اصلی ثبت‌شده اجازه دسترسی دارد.'});next()}catch(e){next(e)}
 }
 function tokenFor(p){return jwt.sign({id:p.id,username:p.username,role:p.role},JWT_SECRET,{expiresIn:'7d',issuer:'wwgd',audience:'wwgd-player'})}
+const STATEMENT_REQUIRED_PATH=/^\/(?:diplomacy\/.*|wars\/.*|economy\/(?:invest|tax)|military\/(?:purchase|upgrade)|trade\/offers(?:\/.*)?)$/;
+app.use('/api',async(req,res,next)=>{
+ if(req.method!=='POST'&&!['PUT','PATCH','DELETE'].includes(req.method))return next();
+ if(!STATEMENT_REQUIRED_PATH.test(req.path))return next();
+ const statement=String(req.body?.statement||'').trim();
+ if(statement.length<10||statement.length>2000)return res.status(428).json({requires_statement:true,error:'برای اجرای این اقدام ابتدا بیانیه‌ای بین ۱۰ تا ۲۰۰۰ نویسه ثبت کن.'});
+ try{
+  const header=req.headers.authorization||'',raw=header.startsWith('Bearer ')?header.slice(7):'';
+  const actor=jwt.verify(raw,JWT_SECRET);
+  const own=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[actor.id]);
+  if(!own.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});
+  await pool.query('INSERT INTO political_action_statements(country_id,author_player_id,action_path,statement) VALUES($1,$2,$3,$4)',[own.rows[0].id,actor.id,req.path,statement]);
+  next();
+ }catch(e){if(e.name==='JsonWebTokenError'||e.name==='TokenExpiredError')return res.status(401).json({error:'برای ادامه وارد حساب شو.'});next(e)}
+});
 app.get('/api/health',(req,res)=>res.json({ok:true,service:'wwgd-api',version:'0.2.0'}));
 app.post('/api/auth/register',asyncRoute(async(req,res)=>{
  const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||''),displayName=String(req.body.display_name||username).trim().slice(0,80),phone=normalizePhone(req.body.phone);
