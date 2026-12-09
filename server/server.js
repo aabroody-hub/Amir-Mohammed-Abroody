@@ -958,7 +958,7 @@ app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(e
 // Automatic game turns. The world_state row lock prevents duplicate turns across instances.
 const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
 const rankingTimer=setInterval(()=>runDailyRankings().catch(e=>console.error('Daily ranking failed:',e.message)),60000);
-const aiCommanderTimer=setInterval(()=>runAiCommanderCycle(pool).catch(e=>console.error('AI commander action cycle failed:',e.message)),1800000);
+const aiCommanderTimer=setInterval(()=>runAiCommanderCycle(pool).catch(e=>console.error('AI commander action cycle failed:',e.message)),7200000);
 if(typeof rankingTimer.unref==='function')rankingTimer.unref();
 if(typeof aiCommanderTimer.unref==='function')aiCommanderTimer.unref();
 if(typeof tickTimer.unref==='function')tickTimer.unref();
