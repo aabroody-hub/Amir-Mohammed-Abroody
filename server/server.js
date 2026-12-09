@@ -22,7 +22,7 @@ async function applyCountryOccupation(db,winnerCountryId,attackerCountryId,defen
  const loser=winner===attacker?defender:winner===defender?attacker:0;
  if(!loser)return null;
  const q=await db.query(`UPDATE countries SET occupied_by_country_id=$1,occupied_at=now() WHERE id=$2 AND id<>$1 AND owner_id IS NOT NULL AND occupied_by_country_id IS DISTINCT FROM $1 RETURNING id,name_fa`,[winner,loser]);
- if(q.rowCount) await db.query("INSERT INTO game_events(event_type,country_id,payload) VALUES('country_occupied',$1,jsonb_build_object('occupier_country_id',$2,'income_share_to_occupier',80,'income_share_retained',20))",[loser,winner]);
+ if(q.rowCount) await db.query("INSERT INTO game_events(event_type,country_id,payload) VALUES('country_occupied',$1,jsonb_build_object('occupier_country_id',$2::bigint,'income_share_to_occupier',80,'income_share_retained',20))",[loser,winner]);
  return q.rows[0]||null;
 }
 async function creditCountryTreasury(db,countryId,amount,source='income'){
