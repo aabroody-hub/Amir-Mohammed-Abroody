@@ -265,7 +265,29 @@ app.get('/api/world/atlas',asyncRoute(async(req,res)=>{
  COALESCE(m.land_readiness,0)::int AS land_readiness,COALESCE(m.air_readiness,0)::int AS air_readiness,COALESCE(m.naval_readiness,0)::int AS naval_readiness,
  CASE WHEN c.owner_id IS NULL THEN 'آزاد' WHEN p.last_seen_at>now()-interval '3 minutes' THEN 'آنلاین' ELSE 'غیرفعال' END AS activity_status
  FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN countries occupier ON occupier.id=c.occupied_by_country_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY c.id`);
- res.json({countries:q.rows,updated_at:new Date().toISOString()});
+ const rankings=await pool.query(`
+  WITH base AS (
+   SELECT c.id AS country_id,c.owner_id,COALESCE(p.display_name,p.username) AS display_name,
+    (COALESCE(e.treasury,0)+COALESCE(e.income_per_turn,0)*100+COALESCE(e.industry_level,0)*1000+COALESCE(e.research_level,0)*700+COALESCE(e.population,0)/10000
+     +COALESCE(e.food,0)+COALESCE(e.energy,0)+COALESCE(e.fuel,0)+COALESCE(e.raw_materials,0)+COALESCE(e.steel,0)+COALESCE(e.machinery,0)+COALESCE(e.electronics,0)+COALESCE(e.consumer_goods,0)+COALESCE(e.medicine,0)
+     +COALESCE(e.oil,0)+COALESCE(e.gas,0)+COALESCE(e.uranium,0)+COALESCE(e.gold,0)*2+COALESCE(e.diamonds,0)*3+COALESCE(e.aluminum,0)+COALESCE(e.iron,0)+COALESCE(e.copper,0))::numeric AS economy_score,
+    (COALESCE((SELECT SUM(u.quantity*u.combat_power) FROM country_military_units u WHERE u.country_id=c.id),0)
+     +COALESCE(m.land_readiness,0)*20+COALESCE(m.air_readiness,0)*20+COALESCE(m.naval_readiness,0)*20+COALESCE(m.defense_research,0)*100)::numeric AS military_score
+   FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id
+  ), scored AS (
+   SELECT *,economy_score+military_score*250 AS global_score FROM base
+  ), ranked AS (
+   SELECT *,
+    CASE WHEN owner_id IS NULL THEN NULL ELSE ROW_NUMBER() OVER(ORDER BY (owner_id IS NULL),economy_score DESC,country_id) END AS economy_rank,
+    CASE WHEN owner_id IS NULL THEN NULL ELSE ROW_NUMBER() OVER(ORDER BY (owner_id IS NULL),military_score DESC,country_id) END AS military_rank,
+    CASE WHEN owner_id IS NULL THEN NULL ELSE ROW_NUMBER() OVER(ORDER BY (owner_id IS NULL),global_score DESC,country_id) END AS global_rank
+   FROM scored
+  )
+  SELECT country_id,owner_id,display_name,economy_score,military_score,global_score,economy_rank,military_rank,global_rank
+  FROM ranked ORDER BY (owner_id IS NULL),global_rank NULLS LAST,country_id
+ `);
+ res.set('Cache-Control','no-store');
+ res.json({countries:q.rows,rankings:rankings.rows,updated_at:new Date().toISOString()});
 }));
 app.get('/api/reports/daily/mine',auth,asyncRoute(async(req,res)=>{
  const owned=await pool.query('SELECT id,name_fa,name_en FROM countries WHERE owner_id=$1',[req.user.id]);
