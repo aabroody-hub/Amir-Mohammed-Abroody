@@ -15,6 +15,15 @@ const PORT=process.env.PORT||3000;
 const JWT_SECRET=process.env.JWT_SECRET;
 if(!process.env.DATABASE_URL||!JWT_SECRET){console.error('DATABASE_URL and JWT_SECRET are required');process.exit(1)}
 const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false},max:10,idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
+async function applyCountryOccupation(db,winnerCountryId,attackerCountryId,defenderCountryId){
+ const winner=Number(winnerCountryId),attacker=Number(attackerCountryId),defender=Number(defenderCountryId);
+ if(!winner||!attacker||!defender)return null;
+ const loser=winner===attacker?defender:winner===defender?attacker:0;
+ if(!loser)return null;
+ const q=await db.query(`UPDATE countries SET occupied_by_country_id=$1,occupied_at=now() WHERE id=$2 AND id<>$1 AND owner_id IS NOT NULL AND occupied_by_country_id IS DISTINCT FROM $1 RETURNING id,name_fa`,[winner,loser]);
+ if(q.rowCount) await db.query("INSERT INTO game_events(event_type,country_id,payload) VALUES('country_occupied',$1,jsonb_build_object('occupier_country_id',$2,'income_share_to_occupier',80,'income_share_retained',20))",[loser,winner]);
+ return q.rows[0]||null;
+}
 async function ensureAuthSchema(){
  await pool.query(`
   ALTER TABLE players ADD COLUMN IF NOT EXISTS phone varchar(20);
@@ -59,7 +68,11 @@ async function ensureAuthSchema(){
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS iron bigint NOT NULL DEFAULT 0 CHECK(iron>=0);
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS copper bigint NOT NULL DEFAULT 0 CHECK(copper>=0);
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS income_per_turn bigint NOT NULL DEFAULT 0;
+  ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS gross_income_per_turn bigint NOT NULL DEFAULT 0;
   ALTER TABLE country_economy ADD COLUMN IF NOT EXISTS expenses_per_turn bigint NOT NULL DEFAULT 0;
+  ALTER TABLE countries ADD COLUMN IF NOT EXISTS occupied_by_country_id smallint REFERENCES countries(id) ON DELETE SET NULL;
+  ALTER TABLE countries ADD COLUMN IF NOT EXISTS occupied_at timestamptz;
+  CREATE INDEX IF NOT EXISTS countries_occupied_by_idx ON countries(occupied_by_country_id) WHERE occupied_by_country_id IS NOT NULL;
   CREATE TABLE IF NOT EXISTS country_resource_deposits(country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,resource_type varchar(20) NOT NULL CHECK(resource_type IN ('oil','gas','uranium','gold','diamonds','aluminum','iron','copper')),reserve bigint NOT NULL CHECK(reserve>=0),production_per_turn integer NOT NULL CHECK(production_per_turn>=0),PRIMARY KEY(country_id,resource_type));
   CREATE TABLE IF NOT EXISTS country_military_units(country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,unit_type varchar(24) NOT NULL,branch varchar(12) NOT NULL CHECK(branch IN ('land','air','naval','missile','defense')),quantity bigint NOT NULL DEFAULT 0 CHECK(quantity>=0),maintenance_per_turn bigint NOT NULL DEFAULT 0 CHECK(maintenance_per_turn>=0),combat_power integer NOT NULL DEFAULT 1 CHECK(combat_power>0),updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(country_id,unit_type));
   CREATE TABLE IF NOT EXISTS country_bulletins(id bigserial PRIMARY KEY,country_id smallint NOT NULL REFERENCES countries(id) ON DELETE CASCADE,author_player_id bigint NOT NULL REFERENCES players(id) ON DELETE CASCADE,category varchar(20) NOT NULL DEFAULT 'tip' CHECK(category IN ('tip','announcement','trade','diplomacy','security')),title varchar(100) NOT NULL,body varchar(1000) NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
@@ -220,13 +233,13 @@ app.get('/api/world',asyncRoute(async(req,res)=>{
 }));
 app.post('/api/presence/heartbeat',auth,asyncRoute(async(req,res)=>{await pool.query('UPDATE players SET last_seen_at=now() WHERE id=$1',[req.user.id]);res.json({ok:true,at:new Date().toISOString()})}));
 app.get('/api/world/atlas',asyncRoute(async(req,res)=>{
- const q=await pool.query(`SELECT c.id,c.name_fa,c.name_en,c.owner_id,p.display_name AS owner_name,
+ const q=await pool.query(`SELECT c.id,c.name_fa,c.name_en,c.owner_id,p.display_name AS owner_name,c.occupied_by_country_id,occupier.name_fa AS occupied_by_country_name,(c.occupied_by_country_id IS NOT NULL) AS is_occupied,
  CASE WHEN c.owner_id IS NULL THEN false ELSE COALESCE(p.last_seen_at>now()-interval '3 minutes',false) END AS online,
  COALESCE(e.industry_level,1)::int AS industry_level,COALESCE(e.research_level,1)::int AS research_level,
  COALESCE((SELECT SUM(b.level) FROM country_buildings b WHERE b.country_id=c.id),0)::int AS building_levels,
  COALESCE(m.land_readiness,0)::int AS land_readiness,COALESCE(m.air_readiness,0)::int AS air_readiness,COALESCE(m.naval_readiness,0)::int AS naval_readiness,
  CASE WHEN c.owner_id IS NULL THEN 'آزاد' WHEN p.last_seen_at>now()-interval '3 minutes' THEN 'آنلاین' ELSE 'غیرفعال' END AS activity_status
- FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY c.id`);
+ FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN countries occupier ON occupier.id=c.occupied_by_country_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY c.id`);
  res.json({countries:q.rows,updated_at:new Date().toISOString()});
 }));
 app.get('/api/reports/daily/mine',auth,asyncRoute(async(req,res)=>{
@@ -247,7 +260,7 @@ app.get('/api/reports/daily/mine',auth,asyncRoute(async(req,res)=>{
  res.json({today:{...report,report_date:saved.rows[0].report_date,created_at:saved.rows[0].created_at},history:history.rows});
 }));
 app.get('/api/countries',asyncRoute(async(req,res)=>{
- const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,c.owner_id,CASE WHEN c.owner_id IS NULL THEN NULL ELSE p.display_name END AS owner_name, e.treasury,e.population,e.food,e.energy,e.fuel,e.raw_materials,e.industry_level,e.research_level,e.tax_rate,m.land_readiness,m.air_readiness,m.naval_readiness FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY c.id');
+ const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,c.owner_id,CASE WHEN c.owner_id IS NULL THEN NULL ELSE p.display_name END AS owner_name,c.occupied_by_country_id,occupier.name_fa AS occupied_by_country_name,(c.occupied_by_country_id IS NOT NULL) AS is_occupied,e.treasury,e.population,e.food,e.energy,e.fuel,e.raw_materials,e.industry_level,e.research_level,e.tax_rate,e.income_per_turn,e.gross_income_per_turn,m.land_readiness,m.air_readiness,m.naval_readiness FROM countries c LEFT JOIN players p ON p.id=c.owner_id LEFT JOIN countries occupier ON occupier.id=c.occupied_by_country_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY c.id');
  res.json({countries:q.rows});
 }));
 app.post('/api/countries/claim',auth,asyncRoute(async(req,res)=>{
@@ -266,12 +279,12 @@ app.post('/api/countries/claim',auth,asyncRoute(async(req,res)=>{
  await client.query('COMMIT');res.status(201).json({country:q.rows[0]});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
-app.get('/api/me/country',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,e.*,m.land_readiness,m.air_readiness,m.naval_readiness,m.defense_research FROM countries c LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id WHERE c.owner_id=$1',[req.user.id]);res.json({country:q.rows[0]||null})}));
+app.get('/api/me/country',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,c.occupied_by_country_id,occupier.name_fa AS occupied_by_country_name,(c.occupied_by_country_id IS NOT NULL) AS is_occupied,e.*,m.land_readiness,m.air_readiness,m.naval_readiness,m.defense_research FROM countries c LEFT JOIN countries occupier ON occupier.id=c.occupied_by_country_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id WHERE c.owner_id=$1',[req.user.id]);res.json({country:q.rows[0]||null})}));
 app.get('/api/economy/overview',auth,asyncRoute(async(req,res)=>{
  const c=await pool.query('SELECT id,name_fa FROM countries WHERE owner_id=$1',[req.user.id]);
  if(!c.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});
  const id=c.rows[0].id;
- await pool.query(`UPDATE country_economy e SET income_per_turn=FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE((SELECT SUM(LEAST(d.reserve,d.production_per_turn)*CASE d.resource_type WHEN 'oil' THEN 18 WHEN 'gas' THEN 12 WHEN 'uranium' THEN 80 WHEN 'gold' THEN 55 WHEN 'diamonds' THEN 95 WHEN 'aluminum' THEN 10 WHEN 'iron' THEN 8 WHEN 'copper' THEN 12 ELSE 0 END) FROM country_resource_deposits d WHERE d.country_id=e.country_id),0),expenses_per_turn=e.industry_level*20+COALESCE((SELECT SUM(u.quantity*u.maintenance_per_turn) FROM country_military_units u WHERE u.country_id=e.country_id),0) WHERE e.country_id=$1`,[id]);
+ await pool.query(`UPDATE country_economy e SET gross_income_per_turn=FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE((SELECT SUM(LEAST(d.reserve,d.production_per_turn)*CASE d.resource_type WHEN 'oil' THEN 18 WHEN 'gas' THEN 12 WHEN 'uranium' THEN 80 WHEN 'gold' THEN 55 WHEN 'diamonds' THEN 95 WHEN 'aluminum' THEN 10 WHEN 'iron' THEN 8 WHEN 'copper' THEN 12 ELSE 0 END) FROM country_resource_deposits d WHERE d.country_id=e.country_id),0),income_per_turn=FLOOR((FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE((SELECT SUM(LEAST(d.reserve,d.production_per_turn)*CASE d.resource_type WHEN 'oil' THEN 18 WHEN 'gas' THEN 12 WHEN 'uranium' THEN 80 WHEN 'gold' THEN 55 WHEN 'diamonds' THEN 95 WHEN 'aluminum' THEN 10 WHEN 'iron' THEN 8 WHEN 'copper' THEN 12 ELSE 0 END) FROM country_resource_deposits d WHERE d.country_id=e.country_id),0))*CASE WHEN c.occupied_by_country_id IS NULL THEN 1 ELSE 0.2 END),expenses_per_turn=e.industry_level*20+COALESCE((SELECT SUM(u.quantity*u.maintenance_per_turn) FROM country_military_units u WHERE u.country_id=e.country_id),0) FROM countries c WHERE c.id=e.country_id AND e.country_id=$1`,[id]);
  const [economy,deposits,buildings]=await Promise.all([
   pool.query('SELECT * FROM country_economy WHERE country_id=$1',[id]),
   pool.query('SELECT resource_type,reserve,production_per_turn FROM country_resource_deposits WHERE country_id=$1 ORDER BY resource_type',[id]),
@@ -389,7 +402,7 @@ app.post('/api/wars/:id/front/move',auth,asyncRoute(async(req,res)=>{
   let victory=false;
   if(Number(control.rows[0]?.n||0)>=2){
    const ended=await client.query("UPDATE game_wars SET status='ended',winner_country_id=$2,ended_at=now(),updated_at=now() WHERE id=$1 AND status='active' RETURNING id",[req.params.id,mine]);
-   if(ended.rowCount){await client.query('UPDATE country_economy SET treasury=treasury+1500,updated_at=now() WHERE country_id=$1',[mine]);victory=true;}
+   if(ended.rowCount){await client.query('UPDATE country_economy SET treasury=treasury+1500,updated_at=now() WHERE country_id=$1',[mine]);await applyCountryOccupation(client,mine,u.attacker_country_id,u.defender_country_id);victory=true;}
   }
   await client.query('COMMIT');res.json({unit:moved.rows[0],captured:captured.rows[0]||null,victory,message:(captured.rowCount?'هدف '+captured.rows[0].label+' تصرف شد؛ '+captured.rows[0].reward_credits+' اعتبار و '+captured.rows[0].reward_amount+' واحد '+captured.rows[0].reward_resource+' دریافت کردی. ':'موقعیت یگان به‌روزرسانی شد. ')+(victory?'با کنترل دو هدف از سه هدف راهبردی، جنگ را بردی و ۱۵۰۰ اعتبار پاداش گرفتی.':'')});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
@@ -447,7 +460,7 @@ app.post('/api/wars/:id/engage',auth,asyncRoute(async(req,res)=>{
    const winner=attackerPoints===defenderPoints?null:attackerPoints>defenderPoints?Number(war.attacker_country_id):Number(war.defender_country_id);
    const ended=await client.query("UPDATE game_wars SET status='ended',round_no=$2,winner_country_id=$3,ended_at=now(),updated_at=now() WHERE id=$1 RETURNING *",[war.id,round,winner]);
    result=ended.rows[0];
-   if(winner)await client.query('UPDATE country_economy SET treasury=treasury+1500,updated_at=now() WHERE country_id=$1',[winner]);
+   if(winner){await client.query('UPDATE country_economy SET treasury=treasury+1500,updated_at=now() WHERE country_id=$1',[winner]);await applyCountryOccupation(client,winner,war.attacker_country_id,war.defender_country_id);}
    await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('war_ended',$1,$2,jsonb_build_object('war_id',$3,'winner_country_id',$4))",[winner||countryId,req.user.id,war.id,winner]);
   }else if(roundComplete){
    const next=await client.query('UPDATE game_wars SET round_no=$2,updated_at=now() WHERE id=$1 RETURNING *',[war.id,round]);
@@ -690,14 +703,18 @@ async function runEconomicTick(){
     oil=e.oil+COALESCE(p.oil,0),gas=e.gas+COALESCE(p.gas,0),uranium=e.uranium+COALESCE(p.uranium,0),
     gold=e.gold+COALESCE(p.gold,0),diamonds=e.diamonds+COALESCE(p.diamonds,0),aluminum=e.aluminum+COALESCE(p.aluminum,0),
     iron=e.iron+COALESCE(p.iron,0),copper=e.copper+COALESCE(p.copper,0),
-    income_per_turn=GREATEST(0,FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE(p.market_value,0)),
+    gross_income_per_turn=GREATEST(0,FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE(p.market_value,0)),
+    income_per_turn=FLOOR((FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE(p.market_value,0))*CASE WHEN c.occupied_by_country_id IS NULL THEN 1 ELSE 0.2 END),
     expenses_per_turn=COALESCE(m.cost,0)+e.industry_level*20,
-    treasury=GREATEST(0,e.treasury+FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE(p.market_value,0)-COALESCE(m.cost,0)-e.industry_level*20),
+    treasury=GREATEST(0,e.treasury+FLOOR((FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE(p.market_value,0))*CASE WHEN c.occupied_by_country_id IS NULL THEN 1 ELSE 0.2 END)-COALESCE(m.cost,0)-e.industry_level*20),
     food=GREATEST(0,e.food-FLOOR(e.population/1000000)::bigint*8),energy=GREATEST(0,e.energy-e.industry_level*2),updated_at=now()
    FROM production p LEFT JOIN maintenance m ON m.country_id=p.country_id
+   LEFT JOIN countries c ON c.id=e.country_id
    LEFT JOIN (SELECT count(*) AS rows_changed FROM exhausted) x ON true
    WHERE e.country_id=p.country_id RETURNING e.country_id
   `);
+  const occupationTransfers=await client.query(`WITH transfers AS (SELECT c.occupied_by_country_id AS country_id,SUM(FLOOR(e.gross_income_per_turn*0.8))::bigint AS amount FROM countries c JOIN country_economy e ON e.country_id=c.id WHERE c.occupied_by_country_id IS NOT NULL GROUP BY c.occupied_by_country_id) UPDATE country_economy recipient SET treasury=recipient.treasury+transfers.amount,updated_at=now() FROM transfers WHERE recipient.country_id=transfers.country_id AND transfers.amount>0 RETURNING recipient.country_id,transfers.amount`);
+  for(const transfer of occupationTransfers.rows) await client.query("INSERT INTO game_events(event_type,country_id,payload) VALUES('occupation_income_transfer',$1,jsonb_build_object('amount',$2,'share_percent',80))",[transfer.country_id,transfer.amount]);
   const aiTurn=await runAiCommanders(client);
   await client.query('UPDATE world_state SET last_tick_at=now(),updated_at=now() WHERE id=1');
   await client.query("INSERT INTO game_events(event_type,payload) VALUES('economic_tick',jsonb_build_object('countries_updated',$1,'ruleset','production-consumption-v1'))",[changed.rowCount]);
