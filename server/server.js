@@ -755,9 +755,9 @@ async function runEconomicTick(){
    WHERE e.country_id=p.country_id RETURNING e.country_id
   `);
   const occupationTransfers=await client.query(`WITH transfers AS (SELECT c.occupied_by_country_id AS country_id,SUM(FLOOR(e.gross_income_per_turn*0.8))::bigint AS amount FROM countries c JOIN country_economy e ON e.country_id=c.id WHERE c.occupied_by_country_id IS NOT NULL GROUP BY c.occupied_by_country_id) UPDATE country_economy recipient SET treasury=recipient.treasury+transfers.amount,updated_at=now() FROM transfers WHERE recipient.country_id=transfers.country_id AND transfers.amount>0 RETURNING recipient.country_id,transfers.amount`);
-  for(const transfer of occupationTransfers.rows) await client.query("INSERT INTO game_events(event_type,country_id,payload) VALUES('occupation_income_transfer',$1,jsonb_build_object('amount',$2,'share_percent',80))",[transfer.country_id,transfer.amount]);
+  for(const transfer of occupationTransfers.rows) await client.query("INSERT INTO game_events(event_type,country_id,payload) VALUES('occupation_income_transfer',$1,jsonb_build_object('amount',$2::bigint,'share_percent',80))",[transfer.country_id,transfer.amount]);
   await client.query('UPDATE world_state SET last_tick_at=now(),updated_at=now() WHERE id=1');
-  await client.query("INSERT INTO game_events(event_type,payload) VALUES('economic_tick',jsonb_build_object('countries_updated',$1,'ruleset','production-consumption-v1'))",[changed.rowCount]);
+  await client.query("INSERT INTO game_events(event_type,payload) VALUES('economic_tick',jsonb_build_object('countries_updated',$1::integer,'ruleset','production-consumption-v1'))",[changed.rowCount]);
   await client.query('COMMIT');
   return {ran:true,countries_updated:changed.rowCount};
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
