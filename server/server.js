@@ -183,7 +183,7 @@ async function admin(req,res,next){
  try{const q=await pool.query('SELECT player_id FROM admin_owner WHERE id=1');if(!q.rowCount||String(q.rows[0].player_id)!==String(req.user.id))return res.status(403).json({error:'فقط مدیر اصلی ثبت‌شده اجازه دسترسی دارد.'});next()}catch(e){next(e)}
 }
 function tokenFor(p){return jwt.sign({id:p.id,username:p.username,role:p.role},JWT_SECRET,{expiresIn:'7d',issuer:'wwgd',audience:'wwgd-player'})}
-const STATEMENT_REQUIRED_PATH=/^\\/(?:diplomacy\\/.*|wars\\/.*|economy\\/(?:invest|tax)|military\\/(?:purchase|upgrade)|trade\\/offers(?:\\/.*)?)$/;
+const STATEMENT_REQUIRED_PATH=/^\/(?:diplomacy\/.*|wars\/.*|economy\/(?:invest|tax)|military\/(?:purchase|upgrade)|trade\/offers(?:\/.*)?)$/;
 app.use('/api',async(req,res,next)=>{
  if(req.method!=='POST'&&!['PUT','PATCH','DELETE'].includes(req.method))return next();
  if(!STATEMENT_REQUIRED_PATH.test(req.path))return next();
