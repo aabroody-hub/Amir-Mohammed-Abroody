@@ -8,7 +8,7 @@ const helmet=require('helmet');
 const cors=require('cors');
 const rateLimit=require('express-rate-limit');
 const crypto=require('crypto');
-const {ensureAiCommanders,runAiCommanders,runAiCommanderStatements}=require('./ai-commanders');
+const {ensureAiCommanders,runAiCommanderCycle,runAiCommanderStatements}=require('./ai-commanders');
 const {Pool}=require('pg');
 const app=express();
 app.set('trust proxy',1);
@@ -756,11 +756,10 @@ async function runEconomicTick(){
   `);
   const occupationTransfers=await client.query(`WITH transfers AS (SELECT c.occupied_by_country_id AS country_id,SUM(FLOOR(e.gross_income_per_turn*0.8))::bigint AS amount FROM countries c JOIN country_economy e ON e.country_id=c.id WHERE c.occupied_by_country_id IS NOT NULL GROUP BY c.occupied_by_country_id) UPDATE country_economy recipient SET treasury=recipient.treasury+transfers.amount,updated_at=now() FROM transfers WHERE recipient.country_id=transfers.country_id AND transfers.amount>0 RETURNING recipient.country_id,transfers.amount`);
   for(const transfer of occupationTransfers.rows) await client.query("INSERT INTO game_events(event_type,country_id,payload) VALUES('occupation_income_transfer',$1,jsonb_build_object('amount',$2,'share_percent',80))",[transfer.country_id,transfer.amount]);
-  const aiTurn=await runAiCommanders(client);
   await client.query('UPDATE world_state SET last_tick_at=now(),updated_at=now() WHERE id=1');
   await client.query("INSERT INTO game_events(event_type,payload) VALUES('economic_tick',jsonb_build_object('countries_updated',$1,'ruleset','production-consumption-v1'))",[changed.rowCount]);
   await client.query('COMMIT');
-  return {ran:true,countries_updated:changed.rowCount,ai:aiTurn};
+  return {ran:true,countries_updated:changed.rowCount};
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.post('/api/admin/tick',auth,admin,asyncRoute(async(req,res)=>{
@@ -926,9 +925,11 @@ app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(e
 // Automatic game turns. The world_state row lock prevents duplicate turns across instances.
 const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
 const rankingTimer=setInterval(()=>runDailyRankings().catch(e=>console.error('Daily ranking failed:',e.message)),60000);
+const aiCommanderTimer=setInterval(()=>runAiCommanderCycle(pool).catch(e=>console.error('AI commander action cycle failed:',e.message)),600000);
 if(typeof rankingTimer.unref==='function')rankingTimer.unref();
+if(typeof aiCommanderTimer.unref==='function')aiCommanderTimer.unref();
 if(typeof tickTimer.unref==='function')tickTimer.unref();
-ensureAuthSchema().then(()=>ensureAiCommanders(pool)).then(async()=>{await runAiCommanderStatements(pool).catch(e=>console.error('Initial AI commander statements failed:',e.message));const statementTimer=setInterval(()=>runAiCommanderStatements(pool).catch(e=>console.error('AI commander statement cycle failed:',e.message)),600000);if(typeof statementTimer.unref==='function')statementTimer.unref();await resumeWorldAfterBoot();app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT));}).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
+ensureAuthSchema().then(()=>ensureAiCommanders(pool)).then(async()=>{await runAiCommanderStatements(pool).catch(e=>console.error('Initial AI commander statements failed:',e.message));await runAiCommanderCycle(pool).catch(e=>console.error('Initial AI commander action cycle failed:',e.message));const statementTimer=setInterval(()=>runAiCommanderStatements(pool).catch(e=>console.error('AI commander statement cycle failed:',e.message)),600000);if(typeof statementTimer.unref==='function')statementTimer.unref();await resumeWorldAfterBoot();app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT));}).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
 async function stopServer(){
  try{await pool.query("UPDATE world_state SET resume_on_server_start=(status='running'),status=CASE WHEN status='running' THEN 'paused' ELSE status END,updated_at=now() WHERE id=1")}catch(e){console.error('Could not pause world on shutdown:',e.message)}
  await pool.end();process.exit(0);
