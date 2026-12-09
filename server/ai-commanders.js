@@ -135,4 +135,22 @@ async function runAiCommanderStatements(pool){
   await db.query('COMMIT');return {commanders:q.rowCount,published};
  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
 }
-module.exports={COMMANDERS,ensureAiCommanders,runAiCommanders,runAiCommanderStatements,isMainAdminOnline};
+
+async function runAiCommanderCycle(pool){
+ const db=await pool.connect();
+ try{
+  await db.query('BEGIN');
+  const lock=await db.query('SELECT pg_try_advisory_xact_lock(734829108) AS locked');
+  if(!lock.rows[0]?.locked){await db.query('ROLLBACK');return {ran:false,reason:'locked'};}
+  const world=await db.query("SELECT status FROM world_state WHERE id=1 FOR SHARE");
+  if(!world.rowCount||world.rows[0].status!=='running'){
+   await db.query('ROLLBACK');
+   return {ran:false,reason:'world_not_running'};
+  }
+  const result=await runAiCommanders(db);
+  await db.query("INSERT INTO game_events(event_type,payload) VALUES('ai_commander_cycle',jsonb_build_object('commanders',$1,'admin_online',$2))",[result.commanders,result.admin_online]);
+  await db.query('COMMIT');
+  return {ran:true,...result};
+ }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+}
+module.exports={COMMANDERS,ensureAiCommanders,runAiCommanders,runAiCommanderCycle,runAiCommanderStatements,isMainAdminOnline};
