@@ -20,9 +20,9 @@ async function ensureAiCommanders(pool){
    if((await db.query('SELECT 1 FROM ai_commanders WHERE commander_key=$1 FOR UPDATE',[a.key])).rowCount){await db.query('COMMIT');continue;}
    const free=await db.query("SELECT id FROM countries WHERE owner_id IS NULL AND name_en NOT ILIKE 'iran' AND name_fa<>'ایران' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1");
    if(!free.rowCount){await db.query('ROLLBACK');console.warn('No free non-Iran country for AI commander:',a.key);continue;}
-   const p=await db.query("INSERT INTO players(username,password_hash,role,display_name,is_ai) VALUES($1,$2,'player',$3,true) ON CONFLICT(username) DO UPDATE SET is_ai=true,display_name=EXCLUDED.display_name RETURNING id",[a.username,'!AI_DISABLED!'+crypto.randomBytes(48).toString('hex'),a.name]);
+   const p=await db.query("INSERT INTO players(username,password_hash,role,display_name,is_ai) VALUES($1,$2,'player',$3,true) ON CONFLICT(username) DO NOTHING RETURNING id",[a.username,'!AI_DISABLED!'+crypto.randomBytes(48).toString('hex'),a.name]);
    const claim=await db.query('UPDATE countries SET owner_id=$1,claimed_at=now() WHERE id=$2 AND owner_id IS NULL RETURNING id',[p.rows[0].id,free.rows[0].id]);
-   if(!claim.rowCount){await db.query('ROLLBACK');continue;}
+   if(!p.rowCount){await db.query('ROLLBACK');console.warn('AI username is already reserved; skipping commander:',a.key);continue;}\n   if(!claim.rowCount){await db.query('ROLLBACK');continue;}
    await db.query('INSERT INTO ai_commanders(commander_key,player_id,country_id,doctrine,profile) VALUES($1,$2,$3,$4,$5::jsonb)',[a.key,p.rows[0].id,claim.rows[0].id,a.doctrine,JSON.stringify({name:a.name,bio:a.bio,peace_only_with_iran:a.key==='nadia_karim'})]);
    await db.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('ai_commander_assigned',$1,$2,$3::jsonb)",[claim.rows[0].id,p.rows[0].id,JSON.stringify({commander:a.name,doctrine:a.doctrine})]);
    await db.query('COMMIT');
@@ -34,7 +34,7 @@ async function isMainAdminOnline(db){
  return q.rows[0].online===true;
 }
 async function runAiCommanders(db){
- const q=await db.query("SELECT ac.commander_key,ac.player_id,ac.country_id,ac.doctrine,e.treasury,e.land_readiness,e.air_readiness,e.naval_readiness FROM ai_commanders ac JOIN countries c ON c.id=ac.country_id AND c.owner_id=ac.player_id JOIN country_economy e ON e.country_id=c.id JOIN country_military m ON m.country_id=c.id ORDER BY ac.id FOR UPDATE OF e,m");
+ const q=await db.query("SELECT ac.commander_key,ac.player_id,ac.country_id,ac.doctrine,e.treasury,m.land_readiness,m.air_readiness,m.naval_readiness FROM ai_commanders ac JOIN countries c ON c.id=ac.country_id AND c.owner_id=ac.player_id JOIN country_economy e ON e.country_id=c.id JOIN country_military m ON m.country_id=c.id ORDER BY ac.id FOR UPDATE OF e,m");
  if(!q.rowCount)return {commanders:0,admin_online:false};
  const online=await isMainAdminOnline(db);
  const iranQ=await db.query("SELECT id FROM countries WHERE name_en ILIKE 'iran' OR name_fa='ایران' LIMIT 1");
@@ -71,7 +71,7 @@ async function runAiCommanders(db){
   }
   // New wars are gated by the registered admin's 3-minute heartbeat; active wars are never paused here.
   if(online&&['military','aggressive_economic_military','expansionist'].includes(d)&&money-(kind?COSTS[kind]:0)>=3500){
-   const target=await db.query("SELECT c.id FROM countries c WHERE c.owner_id IS NOT NULL AND c.id<>$1 AND NOT ($2::boolean AND c.id=$3) AND NOT EXISTS(SELECT 1 FROM game_wars w WHERE w.status IN ('pending','active') AND ((w.attacker_country_id=$1 AND w.defender_country_id=c.id) OR (w.attacker_country_id=c.id AND w.defender_country_id=$1))) AND NOT EXISTS(SELECT 1 FROM diplomacy_treaties t WHERE t.status='accepted' AND t.treaty_type IN ('alliance','non_aggression') AND ((t.proposer_country_id=$1 AND t.target_country_id=c.id) OR (t.proposer_country_id=c.id AND t.target_country_id=$1))) ORDER BY c.id LIMIT 1",[c.country_id,n,iranId||-1]);
+   const target=await db.query("SELECT c.id FROM countries c WHERE c.owner_id IS NOT NULL AND c.id<>$1 AND NOT ($2::boolean AND c.id=$3) AND NOT EXISTS(SELECT 1 FROM game_wars w WHERE w.status IN ('pending','active') AND (w.attacker_country_id=$1 OR (w.attacker_country_id=c.id AND w.defender_country_id=$1))) AND NOT EXISTS(SELECT 1 FROM diplomacy_treaties t WHERE t.status='accepted' AND t.treaty_type IN ('alliance','non_aggression') AND ((t.proposer_country_id=$1 AND t.target_country_id=c.id) OR (t.proposer_country_id=c.id AND t.target_country_id=$1))) ORDER BY c.id LIMIT 1",[c.country_id,n,iranId||-1]);
    if(target.rowCount){
     const war=await db.query("INSERT INTO game_wars(attacker_country_id,defender_country_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id",[c.country_id,target.rows[0].id]);
     if(war.rowCount){
