@@ -822,6 +822,39 @@ app.put('/api/profile/avatar',auth,asyncRoute(async(req,res)=>{
 }));
 app.put('/api/profile',auth,asyncRoute(async(req,res)=>{const name=String(req.body.display_name||'').trim();if(name.length<2||name.length>80)return res.status(400).json({error:'نام نمایشی باید بین ۲ تا ۸۰ نویسه باشد.'});const q=await pool.query('UPDATE players SET display_name=$1 WHERE id=$2 RETURNING id,username,role,display_name,avatar_url,created_at',[name,req.user.id]);res.json({player:q.rows[0]})}));
 app.get('/api/leaderboard',asyncRoute(async(req,res)=>{const q=await pool.query(`SELECT c.id AS country_id,c.name_fa AS country_name,p.display_name,p.username,e.treasury,e.population,e.industry_level,e.research_level,m.land_readiness,m.air_readiness,m.naval_readiness,(e.treasury/100 + e.industry_level*500 + e.research_level*350 + m.land_readiness*15 + m.air_readiness*12 + m.naval_readiness*10)::bigint AS score FROM countries c JOIN players p ON p.id=c.owner_id JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id ORDER BY score DESC LIMIT 30`);res.json({leaders:q.rows})}));
+app.get('/api/rankings/live',asyncRoute(async(req,res)=>{
+ const q=await pool.query(`
+  WITH base AS (
+   SELECT c.id AS country_id,c.name_fa AS country_name,COALESCE(p.display_name,p.username) AS display_name,
+    (COALESCE(e.treasury,0)+COALESCE(e.income_per_turn,0)*100+COALESCE(e.industry_level,0)*1000+COALESCE(e.research_level,0)*700+COALESCE(e.population,0)/10000
+     +COALESCE(e.food,0)+COALESCE(e.energy,0)+COALESCE(e.fuel,0)+COALESCE(e.raw_materials,0)+COALESCE(e.steel,0)+COALESCE(e.machinery,0)+COALESCE(e.electronics,0)+COALESCE(e.consumer_goods,0)+COALESCE(e.medicine,0)
+     +COALESCE(e.oil,0)+COALESCE(e.gas,0)+COALESCE(e.uranium,0)+COALESCE(e.gold,0)*2+COALESCE(e.diamonds,0)*3+COALESCE(e.aluminum,0)+COALESCE(e.iron,0)+COALESCE(e.copper,0))::numeric AS economy_score,
+    (COALESCE((SELECT SUM(u.quantity*u.combat_power) FROM country_military_units u WHERE u.country_id=c.id),0)
+     +COALESCE(m.land_readiness,0)*20+COALESCE(m.air_readiness,0)*20+COALESCE(m.naval_readiness,0)*20+COALESCE(m.defense_research,0)*100)::numeric AS military_score
+   FROM countries c JOIN players p ON p.id=c.owner_id JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id
+  ), scored AS (
+   SELECT *,economy_score+military_score*250 AS global_score FROM base
+  ), ranked AS (
+   SELECT *,
+    ROW_NUMBER() OVER(ORDER BY economy_score DESC,country_id) AS economy_rank,
+    ROW_NUMBER() OVER(ORDER BY military_score DESC,country_id) AS military_rank,
+    ROW_NUMBER() OVER(ORDER BY global_score DESC,country_id) AS global_rank
+   FROM scored
+  )
+  SELECT country_id,country_name,display_name,economy_score,military_score,global_score,economy_rank,military_rank,global_rank
+  FROM ranked ORDER BY global_rank
+ `);
+ const rows=q.rows;
+ const shape=(key,rankKey)=>rows.slice().sort((a,b)=>Number(a[rankKey])-Number(b[rankKey])).slice(0,3).map(x=>({country_id:x.country_id,country_name:x.country_name,display_name:x.display_name,rank:Number(x[rankKey]),points:Number(x[key])}));
+ res.set('Cache-Control','no-store');
+ res.json({
+  updated_at:new Date().toISOString(),
+  economy:shape('economy_score','economy_rank'),
+  military:shape('military_score','military_rank'),
+  global:shape('global_score','global_rank'),
+  overall:shape('global_score','global_rank')
+ });
+}));
 app.get('/api/rankings/season',asyncRoute(async(req,res)=>{
  await runDailyRankings();
  const wq=await pool.query("SELECT status,season_started_at,season_ends_at,season_finished_at FROM world_state WHERE id=1");
