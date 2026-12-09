@@ -802,6 +802,8 @@ app.get('/api/events',asyncRoute(async(req,res)=>{
    CASE
     WHEN g.event_type='war_declared' THEN COALESCE(c.name_fa,'کشور مهاجم')||' به '||COALESCE(target.name_fa,'کشور مقصد')
     WHEN g.event_type IN ('war_accepted','war_rejected','war_ended') THEN COALESCE(c.name_fa,'کشور')||' در جنگ با '||COALESCE(opponent.name_fa,'کشور دیگر')
+    WHEN g.event_type='country_occupied' THEN COALESCE(c.name_fa,'کشور')||' تحت اشغال '||COALESCE(occupier.name_fa,'کشور پیروز')
+    WHEN g.event_type='occupation_income_transfer' THEN COALESCE(c.name_fa,'کشور پیروز')||' درآمد اشغال دریافت کرد'
     ELSE c.name_fa
    END AS country_name,
    p.display_name,
@@ -810,11 +812,14 @@ app.get('/api/events',asyncRoute(async(req,res)=>{
     WHEN g.event_type='war_accepted' THEN COALESCE(c.name_fa,'کشور')||' درخواست جنگ را پذیرفت.'
     WHEN g.event_type='war_rejected' THEN COALESCE(c.name_fa,'کشور')||' درخواست جنگ را رد کرد.'
     WHEN g.event_type='war_ended' THEN 'جنگ میان '||COALESCE(c.name_fa,'کشور')||' و '||COALESCE(opponent.name_fa,'کشور دیگر')||' پایان یافت.'
+    WHEN g.event_type='country_occupied' THEN COALESCE(c.name_fa,'کشور')||' اشغال شد؛ ۸۰٪ درآمد آن به '||COALESCE(occupier.name_fa,'کشور پیروز')||' و ۲۰٪ برای خودش ثبت می‌شود.'
+    WHEN g.event_type='occupation_income_transfer' THEN '۸۰٪ درآمد کشور تحت اشغال، به خزانه '||COALESCE(c.name_fa,'کشور پیروز')||' منتقل شد: '||(g.payload->>'amount')||' اعتبار.'
     ELSE NULL
    END AS notification_text
   FROM game_events g
   LEFT JOIN countries c ON c.id=g.country_id
   LEFT JOIN countries target ON target.id::text=g.payload->>'target_country_id' AND g.event_type='war_declared'
+  LEFT JOIN countries occupier ON occupier.id::text=g.payload->>'occupier_country_id' AND g.event_type='country_occupied'
   LEFT JOIN game_wars w ON w.id::text=g.payload->>'war_id' AND g.event_type IN ('war_accepted','war_rejected','war_ended')
   LEFT JOIN countries opponent ON opponent.id=CASE WHEN w.attacker_country_id=g.country_id THEN w.defender_country_id ELSE w.attacker_country_id END
   LEFT JOIN players p ON p.id=g.actor_player_id
