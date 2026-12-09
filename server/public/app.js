@@ -143,7 +143,7 @@ async function loadDailyReport(){
 $('#refreshAtlas')?.addEventListener('click',loadAtlas);
 $('#refreshDailyReport')?.addEventListener('click',loadDailyReport);
 async function loadEconomyOverview(){
- const box=$('#resourceDeposits'),summary=$('#incomeSummary'),tax=$('#taxRate'),saveTax=$('#saveTax'),investButtons=$$('[data-invest]'),publicMode=!player||!myCountry;
+ const box=$('#resourceDeposits'),summary=$('#incomeSummary'),tax=$('#taxRate'),saveTax=$('#saveTax'),investButtons=$$('[data-invest'],publicMode=!player||!myCountry;
  try{
   const r=await api(publicMode?'/public/economy/overview':'/economy/overview');
   if(publicMode){
@@ -173,7 +173,7 @@ async function loadMilitaryUnits(){
   if(publicMode){const note=document.createElement('p');note.className='muted';note.textContent='آمار عمومی جهان است؛ برای خرید یا ارتقا باید وارد حساب شوی و کشور داشته باشی.';box.prepend(note)}
   const select=$('#militaryItem'),old=select.value;select.innerHTML='';
   r.catalog.forEach(item=>{const option=document.createElement('option');option.value=item.unit_type;option.textContent=item.label+' · '+Number(item.price).toLocaleString('fa-IR')+' اعتبار';select.append(option);const card=document.createElement('article');card.className='equipment-card';const title=document.createElement('b');title.textContent=item.label;const cost=document.createElement('small');cost.textContent='اعتبار '+item.price+' · فولاد '+item.steel+' · الکترونیک '+item.electronics+' · سوخت '+item.fuel;const power=document.createElement('span');power.textContent='قدرت رزمی '+item.power+' · نگهداری '+item.maintenance+' در هر نوبت';card.append(title,cost,power);catalogBox.append(card)});
-  if([...select.options].some(o=>o.value===old))select.value=old;$('#buyMilitaryItem').disabled=publicMode;$$('[data-military]').forEach(b=>b.disabled=publicMode);
+  if([...select.options].some(o=>o.value===old))select.value=old;$('#buyMilitaryItem').disabled=publicMode;$$('[data-military'].forEach(b=>b.disabled=publicMode);
  }catch(e){box.textContent='خطای دریافت اطلاعات نظامی: '+e.message;catalogBox.textContent=e.message}
 }
 $('#buyMilitaryItem')?.addEventListener('click',async()=>{if(!player){$('#authDialog').showModal();return}if(!myCountry){alert('برای خرید، ابتدا یک کشور انتخاب کن.');return}const quantity=Number($('#militaryQuantity').value);try{const r=await api('/military/purchase',{method:'POST',body:JSON.stringify({unit_type:$('#militaryItem').value,quantity})});alert('خرید انجام شد. هزینه: '+Number(r.cost.treasury).toLocaleString('fa-IR')+' اعتبار.');await loadMilitaryUnits();await loadWorld();await loadEconomyOverview()}catch(e){alert(e.message)}});
@@ -265,7 +265,7 @@ $('[data-military]').forEach(b=>b.onclick=async()=>{if(!player){$('#authDialog')
 $('#closeProfile').onclick=()=>$('#profileDialog').close();
 $('#avatarFile').onchange=()=>{const file=$('#avatarFile').files[0];if(!file)return;if(file.size>1024*1024){$('#profileMessage').textContent='حجم تصویر باید حداکثر ۱ مگابایت باشد.';$('#avatarFile').value='';return}const reader=new FileReader();reader.onload=()=>{pendingAvatarData=String(reader.result||'');$('#avatarPreview').src=pendingAvatarData;$('#avatarPreview').hidden=false};reader.onerror=()=>{$('#profileMessage').textContent='خواندن تصویر ناموفق بود.'};reader.readAsDataURL(file)};
 $('#saveProfile').onclick=async()=>{const name=$('#profileName').value.trim();if(name.length<2||name.length>80){$('#profileMessage').textContent='نام نمایشی باید بین ۲ تا ۸۰ نویسه باشد.';return}try{let r=await api('/profile',{method:'PUT',body:JSON.stringify({display_name:name})});player=r.player;if(pendingAvatarData){r=await api('/profile/avatar',{method:'PUT',body:JSON.stringify({avatar_data:pendingAvatarData})});player=r.player}authUI();$('#profileDialog').close();}catch(e){$('#profileMessage').textContent=e.message}};
-$('[data-treaty]').forEach(b=>b.addEventListener('click',async()=>{if(!player){$('#authDialog').showModal();return}if(!myCountry){alert('برای ارسال پیشنهاد، ابتدا یک کشور انتخاب کن.');return}const target=Number($('#diplomacyTarget').value);if(!Number.isInteger(target)||target<1){alert('کشور مقصد را از فهرست انتخاب کن.');return}try{const message=$('#diplomacyMessage').value.trim();await api('/diplomacy/propose',{method:'POST',body:JSON.stringify({target_country_id:target,treaty_type:b.dataset.treaty,message})});$('#diplomacyMessage').value='';alert('پیشنهاد دیپلماتیک ثبت شد.');await loadTreaties();await loadWorldEvents()}catch(e){alert(e.message)}}));
+$('[data-treaty'].forEach(b=>b.addEventListener('click',async()=>{if(!player){$('#authDialog').showModal();return}if(!myCountry){alert('برای ارسال پیشنهاد، ابتدا یک کشور انتخاب کن.');return}const target=Number($('#diplomacyTarget').value);if(!Number.isInteger(target)||target<1){alert('کشور مقصد را از فهرست انتخاب کن.');return}try{const message=$('#diplomacyMessage').value.trim();await api('/diplomacy/propose',{method:'POST',body:JSON.stringify({target_country_id:target,treaty_type:b.dataset.treaty,message})});$('#diplomacyMessage').value='';alert('پیشنهاد دیپلماتیک ثبت شد.');await loadTreaties();await loadWorldEvents()}catch(e){alert(e.message)}}));
 
 const selectedFrontUnits={};
 async function loadWarFront(warId,silent=false){
