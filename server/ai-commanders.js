@@ -73,6 +73,15 @@ async function runAiCommanders(db){
    const accept=['trade','alliance','non_aggression'].includes(t.treaty_type)&&(d!=='aggressive_economic_military'||t.treaty_type!=='non_aggression');
    await db.query("UPDATE diplomacy_treaties SET status=$2,updated_at=now() WHERE id=$1",[t.id,accept?'accepted':'rejected']);
   }
+  // If Iran is already fighting Nadia, she seeks peace only with Iran.
+  if(n&&iranId){
+   const iranWar=await db.query("SELECT id FROM game_wars WHERE status='active' AND ((attacker_country_id=$1 AND defender_country_id=$2) OR (attacker_country_id=$2 AND defender_country_id=$1)) LIMIT 1",[c.country_id,iranId]);
+   const peaceExists=await db.query("SELECT 1 FROM diplomacy_treaties WHERE treaty_type='peace' AND status IN ('pending','accepted') AND ((proposer_country_id=$1 AND target_country_id=$2) OR (proposer_country_id=$2 AND target_country_id=$1)) LIMIT 1",[c.country_id,iranId]);
+   if(iranWar.rowCount&&!peaceExists.rowCount){
+    await db.query("INSERT INTO diplomacy_treaties(proposer_country_id,target_country_id,treaty_type,terms) VALUES($1,$2,'peace',jsonb_build_object('initiated_by','nadia_karim'))",[c.country_id,iranId]);
+    await db.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('ai_peace_proposed',$1,$2,$3::jsonb)",[c.country_id,c.player_id,JSON.stringify({target_country_id:iranId,commander:'nadia_karim'})]);
+   }
+  }
   // New wars are gated by the registered admin's 3-minute heartbeat; active wars are never paused here.
   if(online&&['military','aggressive_economic_military','expansionist'].includes(d)&&available>=3500){
    const target=await db.query("SELECT c.id FROM countries c WHERE c.owner_id IS NOT NULL AND c.id<>$1 AND NOT ($2::boolean AND c.id=$3) AND NOT EXISTS(SELECT 1 FROM game_wars w WHERE w.status IN ('pending','active') AND (w.attacker_country_id=$1 OR (w.attacker_country_id=c.id AND w.defender_country_id=$1))) AND NOT EXISTS(SELECT 1 FROM diplomacy_treaties t WHERE t.status='accepted' AND t.treaty_type IN ('alliance','non_aggression') AND ((t.proposer_country_id=$1 AND t.target_country_id=c.id) OR (t.proposer_country_id=c.id AND t.target_country_id=$1))) ORDER BY c.id LIMIT 1",[c.country_id,n,iranId||-1]);
