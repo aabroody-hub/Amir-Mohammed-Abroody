@@ -128,7 +128,7 @@ async function runAiCommanderStatements(pool){
  const db=await pool.connect();
  try{
   await db.query('BEGIN');
-  const lock=await db.query('SELECT pg_try_advisory_xact_lock(734829106) AS locked');
+  const lock=await db.query('SELECT pg_try_advisory_xact_lock(734829107) AS locked');
   if(!lock.rows[0]?.locked){await db.query('ROLLBACK');return {published:0,skipped:true};}
   const q=await db.query('SELECT ac.commander_key,ac.player_id,ac.country_id,ac.doctrine FROM ai_commanders ac JOIN countries c ON c.id=ac.country_id AND c.owner_id=ac.player_id ORDER BY ac.id');
   let published=0;for(const c of q.rows)if(await publishAiCommanderStatement(db,c))published++;
