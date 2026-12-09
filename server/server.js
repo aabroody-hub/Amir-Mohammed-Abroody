@@ -154,7 +154,15 @@ async function resumeWorldAfterBoot(){
  await pool.query("UPDATE world_state SET status=CASE WHEN resume_on_server_start THEN 'running' ELSE status END,season_started_at=CASE WHEN resume_on_server_start THEN COALESCE(season_started_at,now()) ELSE season_started_at END,season_ends_at=CASE WHEN resume_on_server_start THEN COALESCE(season_ends_at,now()+interval '30 days') ELSE season_ends_at END,last_tick_at=CASE WHEN status='running' OR resume_on_server_start THEN now() ELSE last_tick_at END,resume_on_server_start=false,updated_at=now() WHERE id=1");
 }
 function normalizePhone(value){
- const phone=String(value||'').replace(/[\s().-]/g,'');
+ let phone=String(value||'').trim();
+ // Accept Persian and Arabic-Indic digits commonly entered on mobile keyboards.
+ phone=phone.replace(/[۰-۹٠-٩]/g,ch=>String(ch.charCodeAt(0)>0x06ff?ch.charCodeAt(0)-0x0660:ch.charCodeAt(0)-0x06f0));
+ phone=phone.replace(/[\s().-]/g,'');
+ // Normalize Iranian mobile formats to one canonical E.164 representation.
+ if(/^09\d{9}$/.test(phone))phone='+98'+phone.slice(1);
+ else if(/^989\d{9}$/.test(phone))phone='+'+phone;
+ else if(/^00989\d{9}$/.test(phone))phone='+'+phone.slice(2);
+ else if(/^\+989\d{9}$/.test(phone))return phone;
  return /^\+?[1-9]\d{7,14}$/.test(phone)?phone:null;
 }
 function codeDigest(code){return crypto.createHash('sha256').update(String(code)+'|'+JWT_SECRET).digest('hex')}
