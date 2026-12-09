@@ -18,7 +18,7 @@ async function ensureAiCommanders(pool){
   try{
    await db.query('BEGIN');
    if((await db.query('SELECT 1 FROM ai_commanders WHERE commander_key=$1 FOR UPDATE',[a.key])).rowCount){await db.query('COMMIT');continue;}
-   const free=await db.query("SELECT id FROM countries WHERE owner_id IS NULL AND name_en NOT ILIKE 'iran' AND name_fa<>'ایران' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1");
+   const free=await db.query("SELECT id FROM countries WHERE owner_id IS NULL AND name_en NOT ILIKE 'iran' AND name_fa<>'ایران' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED");
    if(!free.rowCount){await db.query('ROLLBACK');console.warn('No free non-Iran country for AI commander:',a.key);continue;}
    const p=await db.query("INSERT INTO players(username,password_hash,role,display_name,is_ai) VALUES($1,$2,'player',$3,true) ON CONFLICT(username) DO NOTHING RETURNING id",[a.username,'!AI_DISABLED!'+crypto.randomBytes(48).toString('hex'),a.name]);
    if(!p.rowCount){await db.query('ROLLBACK');console.warn('AI username is already reserved; skipping commander:',a.key);continue;}
