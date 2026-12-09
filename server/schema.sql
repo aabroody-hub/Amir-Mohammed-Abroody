@@ -11,6 +11,7 @@ ALTER TABLE players ADD COLUMN IF NOT EXISTS avatar_url text;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS last_seen_at timestamptz;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS phone varchar(20);
 ALTER TABLE players ADD COLUMN IF NOT EXISTS is_banned boolean NOT NULL DEFAULT false;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS is_ai boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX IF NOT EXISTS players_phone_unique_idx ON players(phone) WHERE phone IS NOT NULL;
 CREATE TABLE IF NOT EXISTS admin_owner(
  id smallint PRIMARY KEY CHECK(id=1),
@@ -31,8 +32,11 @@ CREATE TABLE IF NOT EXISTS countries (
  name_fa varchar(100) NOT NULL,
  name_en varchar(100) NOT NULL,
  owner_id bigint UNIQUE REFERENCES players(id),
- claimed_at timestamptz
+ claimed_at timestamptz,
+ occupied_by_country_id smallint REFERENCES countries(id) ON DELETE SET NULL,
+ occupied_at timestamptz
 );
+CREATE INDEX IF NOT EXISTS countries_occupied_by_idx ON countries(occupied_by_country_id) WHERE occupied_by_country_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS world_state (
  id smallint PRIMARY KEY CHECK(id=1),
  status varchar(16) NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','running','paused')),
@@ -59,6 +63,7 @@ CREATE TABLE IF NOT EXISTS country_economy (
  electronics bigint NOT NULL DEFAULT 0 CHECK(electronics>=0),
  consumer_goods bigint NOT NULL DEFAULT 0 CHECK(consumer_goods>=0),
  medicine bigint NOT NULL DEFAULT 0 CHECK(medicine>=0),
+ gross_income_per_turn bigint NOT NULL DEFAULT 0,
  updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS country_military (
