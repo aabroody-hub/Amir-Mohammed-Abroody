@@ -52,7 +52,7 @@ const STATEMENT_TEMPLATES={
  expansionist:{category:'دیپلماسی',title:'بیانیه همکاری منطقه‌ای',body:'ما به دنبال گسترش نفوذ از مسیر توسعه، مشارکت اقتصادی و روابط دیپلماتیک هستیم. همکاری متوازن می‌تواند ثبات و رفاه مشترک ایجاد کند.'}
 };
 async function publishAiCommanderStatement(db,c){
- const recent=await db.query("SELECT 1 FROM game_events WHERE event_type='ai_commander_statement' AND payload->>'commander_key'=$1 AND created_at>now()-interval '6 hours' LIMIT 1",[c.commander_key]);
+ const recent=await db.query("SELECT 1 FROM game_events WHERE event_type='ai_commander_statement' AND payload->>'commander_key'=$1 AND created_at>now()-interval '10 minutes' LIMIT 1",[c.commander_key]);
  if(recent.rowCount)return false;
  const commander=COMMANDERS.find(x=>x.key===c.commander_key);
  const template=STATEMENT_TEMPLATES[c.doctrine]||STATEMENT_TEMPLATES.expansionist;
@@ -75,7 +75,7 @@ async function runAiCommanders(db){
   const kind=priorities.find(x=>(levels.get(x)||0)<8&&money>=(COSTS[x]||99999)+500);
   if(kind){
    available-=COSTS[kind];
-   await db.query("UPDATE country_economy SET treasury=treasury-$2,industry_level=industry_level+CASE WHEN $3 IN ('factory','electronics_factory','consumer_factory','steelworks') THEN 1 ELSE 0 END,research_level=research_level+CASE WHEN $3='research_lab' THEN 1 ELSE 0 END WHERE country_id=$1",[c.country_id,COSTS[kind],kind]);
+   await db.query("UPDATE country_economy SET treasury=treasury-$2,industry_level=industry_level+CASE WHEN $3::text IN ('factory','electronics_factory','consumer_factory','steelworks') THEN 1 ELSE 0 END,research_level=research_level+CASE WHEN $3::text='research_lab' THEN 1 ELSE 0 END WHERE country_id=$1",[c.country_id,COSTS[kind],kind]);
    await db.query('INSERT INTO country_buildings(country_id,building_type) VALUES($1,$2) ON CONFLICT(country_id,building_type) DO UPDATE SET level=country_buildings.level+1',[c.country_id,kind]);
    await db.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('ai_investment',$1,$2,$3::jsonb)",[c.country_id,c.player_id,JSON.stringify({building:kind,commander:c.commander_key})]);
   }
@@ -122,4 +122,15 @@ async function runAiCommanders(db){
  }
  return {commanders:q.rowCount,admin_online:online};
 }
-module.exports={COMMANDERS,ensureAiCommanders,runAiCommanders,isMainAdminOnline};
+async function runAiCommanderStatements(pool){
+ const db=await pool.connect();
+ try{
+  await db.query('BEGIN');
+  const lock=await db.query('SELECT pg_try_advisory_xact_lock(734829106) AS locked');
+  if(!lock.rows[0]?.locked){await db.query('ROLLBACK');return {published:0,skipped:true};}
+  const q=await db.query('SELECT ac.commander_key,ac.player_id,ac.country_id,ac.doctrine FROM ai_commanders ac JOIN countries c ON c.id=ac.country_id AND c.owner_id=ac.player_id ORDER BY ac.id');
+  let published=0;for(const c of q.rows)if(await publishAiCommanderStatement(db,c))published++;
+  await db.query('COMMIT');return {commanders:q.rowCount,published};
+ }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+}
+module.exports={COMMANDERS,ensureAiCommanders,runAiCommanders,runAiCommanderStatements,isMainAdminOnline};
