@@ -958,11 +958,11 @@ app.use((err,req,res,next)=>{console.error(err);if(res.headersSent)return next(e
 // Automatic game turns. The world_state row lock prevents duplicate turns across instances.
 const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automatic economic tick failed:',e.message)),60000);
 const rankingTimer=setInterval(()=>runDailyRankings().catch(e=>console.error('Daily ranking failed:',e.message)),60000);
-const aiCommanderTimer=setInterval(()=>runAiCommanderCycle(pool).catch(e=>console.error('AI commander action cycle failed:',e.message)),600000);
+const aiCommanderTimer=setInterval(()=>runAiCommanderCycle(pool).catch(e=>console.error('AI commander action cycle failed:',e.message)),1800000);
 if(typeof rankingTimer.unref==='function')rankingTimer.unref();
 if(typeof aiCommanderTimer.unref==='function')aiCommanderTimer.unref();
 if(typeof tickTimer.unref==='function')tickTimer.unref();
-ensureAuthSchema().then(()=>ensureAiCommanders(pool)).then(async()=>{await runAiCommanderStatements(pool).catch(e=>console.error('Initial AI commander statements failed:',e.message));await runAiCommanderCycle(pool).catch(e=>console.error('Initial AI commander action cycle failed:',e.message));const statementTimer=setInterval(()=>runAiCommanderStatements(pool).catch(e=>console.error('AI commander statement cycle failed:',e.message)),600000);if(typeof statementTimer.unref==='function')statementTimer.unref();await resumeWorldAfterBoot();app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT));}).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
+ensureAuthSchema().then(()=>ensureAiCommanders(pool)).then(async()=>{await runAiCommanderStatements(pool).catch(e=>console.error('Initial AI commander statements failed:',e.message));await runAiCommanderCycle(pool).catch(e=>console.error('Initial AI commander action cycle failed:',e.message));const statementTimer=setInterval(()=>runAiCommanderStatements(pool).catch(e=>console.error('AI commander statement cycle failed:',e.message)),1800000);if(typeof statementTimer.unref==='function')statementTimer.unref();await resumeWorldAfterBoot();app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT));}).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
 async function stopServer(){
  try{await pool.query("UPDATE world_state SET resume_on_server_start=(status='running'),status=CASE WHEN status='running' THEN 'paused' ELSE status END,updated_at=now() WHERE id=1")}catch(e){console.error('Could not pause world on shutdown:',e.message)}
  await pool.end();process.exit(0);
