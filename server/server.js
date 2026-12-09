@@ -11,6 +11,7 @@ const crypto=require('crypto');
 const {ensureAiCommanders,runAiCommanders}=require('./ai-commanders');
 const {Pool}=require('pg');
 const app=express();
+app.set('trust proxy',1);
 const PORT=process.env.PORT||3000;
 const JWT_SECRET=process.env.JWT_SECRET;
 if(!process.env.DATABASE_URL||!JWT_SECRET){console.error('DATABASE_URL and JWT_SECRET are required');process.exit(1)}
@@ -320,7 +321,7 @@ app.post('/api/economy/invest',auth,asyncRoute(async(req,res)=>{
  const kind=String(req.body.kind||'');const costs={factory:1000,farm:700,power_plant:1200,mine:900,research_lab:1500,oil_well:1100,steelworks:1800,electronics_factory:2500,consumer_factory:2100,chemical_plant:1900};if(!costs[kind])return res.status(400).json({error:'نوع سرمایه‌گذاری معتبر نیست.'});
  const client=await pool.connect();try{await client.query('BEGIN');const c=await client.query('SELECT id FROM countries WHERE owner_id=$1 FOR UPDATE',[req.user.id]);if(!c.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'ابتدا یک کشور انتخاب کن.'})}
  const id=c.rows[0].id;const e=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]);if(!e.rowCount||Number(e.rows[0].treasury)<costs[kind]){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه کافی نیست.'})}
- await client.query("UPDATE country_economy SET treasury=treasury-$2,industry_level=industry_level+CASE WHEN $3 IN ('factory','electronics_factory','consumer_factory','steelworks') THEN 1 ELSE 0 END,research_level=research_level+CASE WHEN $3='research_lab' THEN 1 ELSE 0 END,updated_at=now() WHERE country_id=$1",[id,costs[kind],kind]);
+ await client.query("UPDATE country_economy SET treasury=treasury-$2,industry_level=industry_level+CASE WHEN $3::text IN ('factory','electronics_factory','consumer_factory','steelworks') THEN 1 ELSE 0 END,research_level=research_level+CASE WHEN $3::text='research_lab' THEN 1 ELSE 0 END,updated_at=now() WHERE country_id=$1",[id,costs[kind],kind]);
  await client.query('INSERT INTO country_buildings(country_id,building_type) VALUES($1,$2) ON CONFLICT(country_id,building_type) DO UPDATE SET level=country_buildings.level+1',[id,kind]);
  await client.query('INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES(\'investment\',$1,$2,jsonb_build_object(\'building\',$3,\'cost\',$4))',[id,req.user.id,kind,costs[kind]]);
  const updated=await client.query('SELECT treasury,industry_level,research_level FROM country_economy WHERE country_id=$1',[id]);await client.query('COMMIT');res.json({economy:updated.rows[0]});
