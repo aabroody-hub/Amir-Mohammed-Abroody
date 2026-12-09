@@ -156,7 +156,7 @@ async function resumeWorldAfterBoot(){
 function normalizePhone(value){
  let phone=String(value||'').trim();
  // Accept Persian and Arabic-Indic digits commonly entered on mobile keyboards.
- phone=phone.replace(/[۰-۹٠-٩]/g,ch=>String(ch.charCodeAt(0)>0x06ff?ch.charCodeAt(0)-0x0660:ch.charCodeAt(0)-0x06f0));
+ phone=phone.replace(/[۰-۹٠-٩]/g,ch=>String(ch.charCodeAt(0)>=0x06f0?ch.charCodeAt(0)-0x06f0:ch.charCodeAt(0)-0x0660));
  phone=phone.replace(/[\s().-]/g,'');
  // Normalize Iranian mobile formats to one canonical E.164 representation.
  if(/^09\d{9}$/.test(phone))phone='+98'+phone.slice(1);
