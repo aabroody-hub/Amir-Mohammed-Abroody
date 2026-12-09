@@ -10,10 +10,19 @@ const COMMANDERS = [
 ];
 const COSTS={factory:1000,farm:700,power_plant:1200,mine:900,research_lab:1500,oil_well:1100,steelworks:1800,electronics_factory:2500,consumer_factory:2100,chemical_plant:1900};
 
+async function ensureAiCountryState(db,countryId){
+ await db.query('INSERT INTO country_economy(country_id,steel,machinery,electronics,consumer_goods,medicine) VALUES($1,120,45,30,25,10) ON CONFLICT(country_id) DO NOTHING',[countryId]);
+ await db.query('INSERT INTO country_military(country_id) VALUES($1) ON CONFLICT(country_id) DO NOTHING',[countryId]);
+ const units=[['infantry','land',150,1,1],['tank','land',8,8,8],['artillery','land',4,6,7],['fighter','air',4,12,14],['bomber','air',1,15,18],['frigate','naval',1,20,20],['submarine','naval',0,22,24],['missile','missile',6,5,12],['air_defense','defense',2,10,16]];
+ for(const [type,branch,quantity,maintenance,power] of units) await db.query('INSERT INTO country_military_units(country_id,unit_type,branch,quantity,maintenance_per_turn,combat_power) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(country_id,unit_type) DO NOTHING',[countryId,type,branch,quantity,maintenance,power]);
+ const resourceTypes=['oil','gas','uranium','gold','diamonds','aluminum','iron','copper'],indexes=[(countryId-1)%8,(countryId+2)%8,(countryId+5)%8];
+ for(let n=0;n<indexes.length;n++){const type=resourceTypes[indexes[n]],reserve=7000+((countryId*791+n*1301)%6000),production=12+((countryId*13+n*7)%28);await db.query('INSERT INTO country_resource_deposits(country_id,resource_type,reserve,production_per_turn) VALUES($1,$2,$3,$4) ON CONFLICT(country_id,resource_type) DO NOTHING',[countryId,type,reserve,production]);}
+}
 async function ensureAiCommanders(pool){
  await pool.query("ALTER TABLE players ADD COLUMN IF NOT EXISTS is_ai boolean NOT NULL DEFAULT false; CREATE TABLE IF NOT EXISTS ai_commanders(id bigserial PRIMARY KEY,commander_key varchar(40) NOT NULL UNIQUE,player_id bigint NOT NULL UNIQUE REFERENCES players(id) ON DELETE CASCADE,country_id smallint NOT NULL UNIQUE REFERENCES countries(id) ON DELETE CASCADE,doctrine varchar(48) NOT NULL,profile jsonb NOT NULL DEFAULT '{}'::jsonb,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());");
  for(const a of COMMANDERS){
-  if((await pool.query('SELECT 1 FROM ai_commanders WHERE commander_key=$1',[a.key])).rowCount) continue;
+  const existing=await pool.query('SELECT country_id FROM ai_commanders WHERE commander_key=$1',[a.key]);
+  if(existing.rowCount){const stateDb=await pool.connect();try{await ensureAiCountryState(stateDb,existing.rows[0].country_id)}finally{stateDb.release()}continue;}
   const db=await pool.connect();
   try{
    await db.query('BEGIN');
@@ -24,6 +33,7 @@ async function ensureAiCommanders(pool){
    if(!p.rowCount){await db.query('ROLLBACK');console.warn('AI username is already reserved; skipping commander:',a.key);continue;}
    const claim=await db.query('UPDATE countries SET owner_id=$1,claimed_at=now() WHERE id=$2 AND owner_id IS NULL RETURNING id',[p.rows[0].id,free.rows[0].id]);
    if(!claim.rowCount){await db.query('ROLLBACK');continue;}
+   await ensureAiCountryState(db,claim.rows[0].id);
    await db.query('INSERT INTO ai_commanders(commander_key,player_id,country_id,doctrine,profile) VALUES($1,$2,$3,$4,$5::jsonb)',[a.key,p.rows[0].id,claim.rows[0].id,a.doctrine,JSON.stringify({name:a.name,bio:a.bio,peace_only_with_iran:a.key==='nadia_karim'})]);
    await db.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('ai_commander_assigned',$1,$2,$3::jsonb)",[claim.rows[0].id,p.rows[0].id,JSON.stringify({commander:a.name,doctrine:a.doctrine})]);
    await db.query('COMMIT');
