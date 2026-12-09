@@ -24,6 +24,20 @@ async function applyCountryOccupation(db,winnerCountryId,attackerCountryId,defen
  if(q.rowCount) await db.query("INSERT INTO game_events(event_type,country_id,payload) VALUES('country_occupied',$1,jsonb_build_object('occupier_country_id',$2,'income_share_to_occupier',80,'income_share_retained',20))",[loser,winner]);
  return q.rows[0]||null;
 }
+async function creditCountryTreasury(db,countryId,amount,source='income'){
+ const gross=Math.max(0,Math.floor(Number(amount)||0));
+ if(!gross)return {local:0,tribute:0,occupier_country_id:null};
+ const q=await db.query('SELECT occupied_by_country_id FROM countries WHERE id=$1',[countryId]);
+ if(!q.rowCount)throw new Error('Country not found for treasury credit');
+ const occupierId=q.rows[0].occupied_by_country_id?Number(q.rows[0].occupied_by_country_id):null;
+ const tribute=occupierId?Math.floor(gross*0.8):0,local=gross-tribute;
+ if(local)await db.query('UPDATE country_economy SET treasury=treasury+$2,updated_at=now() WHERE country_id=$1',[countryId,local]);
+ if(tribute){
+  await db.query('UPDATE country_economy SET treasury=treasury+$2,updated_at=now() WHERE country_id=$1',[occupierId,tribute]);
+  await db.query("INSERT INTO game_events(event_type,country_id,payload) VALUES('occupation_income_transfer',$1,jsonb_build_object('amount',$2,'share_percent',80,'source',$3))",[occupierId,tribute,source]);
+ }
+ return {local,tribute,occupier_country_id:occupierId};
+}
 async function ensureAuthSchema(){
  await pool.query(`
   ALTER TABLE players ADD COLUMN IF NOT EXISTS phone varchar(20);
@@ -397,12 +411,12 @@ app.post('/api/wars/:id/front/move',auth,asyncRoute(async(req,res)=>{
   if(Math.abs(Number(u.x)-x)+Math.abs(Number(u.y)-y)>2){await client.query('ROLLBACK');return res.status(400).json({error:'برد حرکت هر دستور حداکثر دو خانه است.'})}
   const moved=await client.query('UPDATE war_front_units SET x=$2,y=$3,updated_at=now() WHERE id=$1 RETURNING *',[unitId,x,y]);
   const captured=await client.query('UPDATE war_front_objectives SET controller_country_id=$3 WHERE war_id=$1 AND x=$2 AND y=$4 AND controller_country_id IS DISTINCT FROM $3 RETURNING label,reward_credits,reward_resource,reward_amount',[req.params.id,x,mine,y]);
-  if(captured.rowCount){const resourceColumns={food:'food',steel:'steel',fuel:'fuel'};const resource=resourceColumns[captured.rows[0].reward_resource];if(resource)await client.query('UPDATE country_economy SET treasury=treasury+$2,'+resource+'='+resource+'+$3,updated_at=now() WHERE country_id=$1',[mine,captured.rows[0].reward_credits,captured.rows[0].reward_amount]);else if(Number(captured.rows[0].reward_credits)>0)await client.query('UPDATE country_economy SET treasury=treasury+$2,updated_at=now() WHERE country_id=$1',[mine,captured.rows[0].reward_credits]);}
+  if(captured.rowCount){const resourceColumns={food:'food',steel:'steel',fuel:'fuel'};const resource=resourceColumns[captured.rows[0].reward_resource];if(Number(captured.rows[0].reward_credits)>0)await creditCountryTreasury(client,mine,captured.rows[0].reward_credits,'battle_objective_reward');if(resource){const reward=Number(captured.rows[0].reward_amount)||0,owner=await client.query('SELECT occupied_by_country_id FROM countries WHERE id=$1',[mine]),occupierId=owner.rows[0]?.occupied_by_country_id?Number(owner.rows[0].occupied_by_country_id):null,localAmount=occupierId?Math.floor(reward*0.2):reward,tributeAmount=reward-localAmount;await client.query('UPDATE country_economy SET '+resource+'='+resource+'+$2,updated_at=now() WHERE country_id=$1',[mine,localAmount]);if(occupierId&&tributeAmount)await client.query('UPDATE country_economy SET '+resource+'='+resource+'+$2,updated_at=now() WHERE country_id=$1',[occupierId,tributeAmount]);}}
   const control=await client.query(`SELECT count(*)::int AS n FROM war_front_objectives o JOIN war_front_participants p ON p.war_id=o.war_id AND p.country_id=o.controller_country_id WHERE o.war_id=$1 AND p.side=$2`,[req.params.id,u.front_side]);
   let victory=false;
   if(Number(control.rows[0]?.n||0)>=2){
    const ended=await client.query("UPDATE game_wars SET status='ended',winner_country_id=$2,ended_at=now(),updated_at=now() WHERE id=$1 AND status='active' RETURNING id",[req.params.id,mine]);
-   if(ended.rowCount){await client.query('UPDATE country_economy SET treasury=treasury+1500,updated_at=now() WHERE country_id=$1',[mine]);await applyCountryOccupation(client,mine,u.attacker_country_id,u.defender_country_id);victory=true;}
+   if(ended.rowCount){await creditCountryTreasury(client,mine,1500,'war_victory_reward');await applyCountryOccupation(client,mine,u.attacker_country_id,u.defender_country_id);victory=true;}
   }
   await client.query('COMMIT');res.json({unit:moved.rows[0],captured:captured.rows[0]||null,victory,message:(captured.rowCount?'هدف '+captured.rows[0].label+' تصرف شد؛ '+captured.rows[0].reward_credits+' اعتبار و '+captured.rows[0].reward_amount+' واحد '+captured.rows[0].reward_resource+' دریافت کردی. ':'موقعیت یگان به‌روزرسانی شد. ')+(victory?'با کنترل دو هدف از سه هدف راهبردی، جنگ را بردی و ۱۵۰۰ اعتبار پاداش گرفتی.':'')});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
@@ -460,7 +474,7 @@ app.post('/api/wars/:id/engage',auth,asyncRoute(async(req,res)=>{
    const winner=attackerPoints===defenderPoints?null:attackerPoints>defenderPoints?Number(war.attacker_country_id):Number(war.defender_country_id);
    const ended=await client.query("UPDATE game_wars SET status='ended',round_no=$2,winner_country_id=$3,ended_at=now(),updated_at=now() WHERE id=$1 RETURNING *",[war.id,round,winner]);
    result=ended.rows[0];
-   if(winner){await client.query('UPDATE country_economy SET treasury=treasury+1500,updated_at=now() WHERE country_id=$1',[winner]);await applyCountryOccupation(client,winner,war.attacker_country_id,war.defender_country_id);}
+   if(winner){await creditCountryTreasury(client,winner,1500,'war_victory_reward');await applyCountryOccupation(client,winner,war.attacker_country_id,war.defender_country_id);}
    await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('war_ended',$1,$2,jsonb_build_object('war_id',$3,'winner_country_id',$4))",[winner||countryId,req.user.id,war.id,winner]);
   }else if(roundComplete){
    const next=await client.query('UPDATE game_wars SET round_no=$2,updated_at=now() WHERE id=$1 RETURNING *',[war.id,round]);
@@ -609,7 +623,7 @@ app.post('/api/trade/offers/:id/buy',auth,asyncRoute(async(req,res)=>{
  const funds=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[buyerId]);if(!funds.rowCount||Number(funds.rows[0].treasury)<total){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه برای این معامله کافی نیست.'})}
  const resource=o.resource_type;
  await client.query('UPDATE country_economy SET treasury=treasury-$2,'+resource+'='+resource+'+$3,updated_at=now() WHERE country_id=$1',[buyerId,total,o.quantity]);
- await client.query('UPDATE country_economy SET treasury=treasury+$2,updated_at=now() WHERE country_id=$1',[o.seller_country_id,total]);
+ await creditCountryTreasury(client,o.seller_country_id,total,'trade_sale');
  await client.query("UPDATE trade_offers SET status='completed',buyer_country_id=$2,completed_at=now() WHERE id=$1",[o.id,buyerId]);
  await client.query('INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES(\'trade_completed\',$1,$2,jsonb_build_object(\'offer_id\',$3,\'resource\',$4,\'total\',$5))',[buyerId,req.user.id,o.id,resource,total]);
  await client.query('COMMIT');res.json({ok:true,total});
