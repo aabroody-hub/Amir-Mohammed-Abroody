@@ -8,7 +8,7 @@ const helmet=require('helmet');
 const cors=require('cors');
 const rateLimit=require('express-rate-limit');
 const crypto=require('crypto');
-const {ensureAiCommanders,runAiCommanders}=require('./ai-commanders');
+const {ensureAiCommanders,runAiCommanders,runAiCommanderStatements}=require('./ai-commanders');
 const {Pool}=require('pg');
 const app=express();
 app.set('trust proxy',1);
@@ -305,6 +305,12 @@ app.post('/api/countries/claim',auth,asyncRoute(async(req,res)=>{
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
 app.get('/api/me/country',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT c.id,c.name_fa,c.name_en,c.occupied_by_country_id,occupier.name_fa AS occupied_by_country_name,(c.occupied_by_country_id IS NOT NULL) AS is_occupied,e.*,m.land_readiness,m.air_readiness,m.naval_readiness,m.defense_research FROM countries c LEFT JOIN countries occupier ON occupier.id=c.occupied_by_country_id LEFT JOIN country_economy e ON e.country_id=c.id LEFT JOIN country_military m ON m.country_id=c.id WHERE c.owner_id=$1',[req.user.id]);res.json({country:q.rows[0]||null})}));
+app.get('/api/public/economy/overview',asyncRoute(async(req,res)=>{
+ const totals=await pool.query(`SELECT COUNT(*)::int AS country_count,COALESCE(SUM(e.treasury),0)::bigint AS treasury,COALESCE(SUM(e.population),0)::bigint AS population,COALESCE(SUM(e.food),0)::bigint AS food,COALESCE(SUM(e.energy),0)::bigint AS energy,COALESCE(SUM(e.fuel),0)::bigint AS fuel,COALESCE(SUM(e.raw_materials),0)::bigint AS raw_materials,COALESCE(SUM(e.steel),0)::bigint AS steel,COALESCE(SUM(e.machinery),0)::bigint AS machinery,COALESCE(SUM(e.electronics),0)::bigint AS electronics,COALESCE(SUM(e.consumer_goods),0)::bigint AS consumer_goods,COALESCE(SUM(e.medicine),0)::bigint AS medicine,COALESCE(SUM(e.oil),0)::bigint AS oil,COALESCE(SUM(e.gas),0)::bigint AS gas,COALESCE(SUM(e.uranium),0)::bigint AS uranium,COALESCE(SUM(e.gold),0)::bigint AS gold,COALESCE(SUM(e.diamonds),0)::bigint AS diamonds,COALESCE(SUM(e.aluminum),0)::bigint AS aluminum,COALESCE(SUM(e.iron),0)::bigint AS iron,COALESCE(SUM(e.copper),0)::bigint AS copper,COALESCE(SUM(e.income_per_turn),0)::bigint AS income_per_turn,COALESCE(SUM(e.expenses_per_turn),0)::bigint AS expenses_per_turn,COALESCE(ROUND(AVG(e.tax_rate),1),0)::numeric AS average_tax_rate FROM country_economy e`);
+ const deposits=await pool.query('SELECT resource_type,COALESCE(SUM(reserve),0)::bigint AS reserve,COALESCE(SUM(production_per_turn),0)::bigint AS production_per_turn FROM country_resource_deposits GROUP BY resource_type ORDER BY resource_type');
+ const buildings=await pool.query('SELECT building_type,COALESCE(SUM(level),0)::int AS level FROM country_buildings GROUP BY building_type ORDER BY building_type');
+ res.json({economy:totals.rows[0],deposits:deposits.rows,buildings:buildings.rows,scope:'world'});
+}));
 app.get('/api/economy/overview',auth,asyncRoute(async(req,res)=>{
  const c=await pool.query('SELECT c.id,c.name_fa,c.occupied_by_country_id,occupier.name_fa AS occupied_by_country_name,(c.occupied_by_country_id IS NOT NULL) AS is_occupied FROM countries c LEFT JOIN countries occupier ON occupier.id=c.occupied_by_country_id WHERE c.owner_id=$1',[req.user.id]);
  if(!c.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});
@@ -323,14 +329,20 @@ app.post('/api/economy/invest',auth,asyncRoute(async(req,res)=>{
  const id=c.rows[0].id;const e=await client.query('SELECT treasury FROM country_economy WHERE country_id=$1 FOR UPDATE',[id]);if(!e.rowCount||Number(e.rows[0].treasury)<costs[kind]){await client.query('ROLLBACK');return res.status(400).json({error:'اعتبار خزانه کافی نیست.'})}
  await client.query("UPDATE country_economy SET treasury=treasury-$2,industry_level=industry_level+CASE WHEN $3::text IN ('factory','electronics_factory','consumer_factory','steelworks') THEN 1 ELSE 0 END,research_level=research_level+CASE WHEN $3::text='research_lab' THEN 1 ELSE 0 END,updated_at=now() WHERE country_id=$1",[id,costs[kind],kind]);
  await client.query('INSERT INTO country_buildings(country_id,building_type) VALUES($1,$2) ON CONFLICT(country_id,building_type) DO UPDATE SET level=country_buildings.level+1',[id,kind]);
- await client.query('INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES(\'investment\',$1,$2,jsonb_build_object(\'building\',$3,\'cost\',$4))',[id,req.user.id,kind,costs[kind]]);
+  await client.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('investment',$1,$2,jsonb_build_object('building',$3::text,'cost',$4::bigint))",[id,req.user.id,kind,costs[kind]]);
  const updated=await client.query('SELECT treasury,industry_level,research_level FROM country_economy WHERE country_id=$1',[id]);await client.query('COMMIT');res.json({economy:updated.rows[0]});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
 app.post('/api/diplomacy/propose',auth,asyncRoute(async(req,res)=>{
- const target=Number(req.body.target_country_id),type=String(req.body.treaty_type||'');if(!['trade','alliance','non_aggression','peace','sanction'].includes(type))return res.status(400).json({error:'نوع پیمان نامعتبر است.'});
- const own=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);if(!own.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});if(!Number.isInteger(target)||target===own.rows[0].id)return res.status(400).json({error:'کشور مقصد معتبر نیست.'});
- const q=await pool.query('INSERT INTO diplomacy_treaties(proposer_country_id,target_country_id,treaty_type) VALUES($1,$2,$3) RETURNING *',[own.rows[0].id,target,type]);res.status(201).json({treaty:q.rows[0]});
+ const target=Number(req.body.target_country_id),type=String(req.body.treaty_type||''),message=String(req.body.message||'').trim().slice(0,1000);
+ if(!['trade','alliance','non_aggression','peace','sanction'].includes(type))return res.status(400).json({error:'نوع پیمان نامعتبر است.'});
+ const own=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);
+ if(!own.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});
+ if(!Number.isInteger(target)||target<1||target>30||target===Number(own.rows[0].id))return res.status(400).json({error:'کشور مقصد را از فهرست انتخاب کن.'});
+ const destination=await pool.query('SELECT id FROM countries WHERE id=$1 AND owner_id IS NOT NULL',[target]);
+ if(!destination.rowCount)return res.status(404).json({error:'کشور مقصد وجود ندارد یا هنوز فرمانده‌ای ندارد.'});
+ const q=await pool.query("INSERT INTO diplomacy_treaties(proposer_country_id,target_country_id,treaty_type,terms) VALUES($1,$2,$3,$4::jsonb) RETURNING *",[own.rows[0].id,target,type,JSON.stringify(message?{message}:{})]);
+ res.status(201).json({treaty:q.rows[0]});
 }));
 app.get('/api/diplomacy',auth,asyncRoute(async(req,res)=>{const q=await pool.query('SELECT t.*,a.name_fa AS proposer_name,b.name_fa AS target_name FROM diplomacy_treaties t JOIN countries a ON a.id=t.proposer_country_id JOIN countries b ON b.id=t.target_country_id WHERE a.owner_id=$1 OR b.owner_id=$1 ORDER BY t.created_at DESC LIMIT 100',[req.user.id]);res.json({treaties:q.rows})}));
 app.post('/api/diplomacy/:id/respond',auth,asyncRoute(async(req,res)=>{
@@ -616,6 +628,10 @@ app.post('/api/admin/wars/:id/end',auth,admin,asyncRoute(async(req,res)=>{
 app.get('/api/admin/overview',auth,admin,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT (SELECT count(*)::int FROM players) players,(SELECT count(*)::int FROM countries WHERE owner_id IS NOT NULL) claimed,(SELECT status FROM world_state WHERE id=1) world_status,(SELECT count(*)::int FROM players WHERE is_banned) banned_players,(SELECT count(*)::int FROM phone_login_codes WHERE used_at IS NULL AND expires_at>now()) pending_codes,(SELECT count(*)::int FROM game_wars WHERE status='active') active_wars,(SELECT turn_interval_minutes FROM world_state WHERE id=1) turn_interval_minutes");res.json(q.rows[0])}));
 app.post('/api/admin/world',auth,admin,asyncRoute(async(req,res)=>{const status=req.body.status;if(!['waiting','running','paused'].includes(status))return res.status(400).json({error:'وضعیت جهان نامعتبر است.'});if(status==='running'){const n=await pool.query('SELECT count(*)::int AS n FROM countries WHERE owner_id IS NOT NULL');if(n.rows[0].n<10)return res.status(409).json({error:'برای آغاز جهان حداقل ۱۰ کشور باید انتخاب شده باشد.'})}const q=await pool.query("UPDATE world_state SET status=$1,last_tick_at=CASE WHEN $1='running' THEN now() ELSE last_tick_at END,season_started_at=CASE WHEN $1='running' THEN COALESCE(season_started_at,now()) ELSE season_started_at END,season_ends_at=CASE WHEN $1='running' THEN COALESCE(season_ends_at,now()+interval '30 days') ELSE season_ends_at END,resume_on_server_start=false,updated_at=now() WHERE id=1 RETURNING *",[status]);res.json({world:q.rows[0]})}));
 
+app.get('/api/public/trade/offers',asyncRoute(async(req,res)=>{
+ const q=await pool.query("SELECT o.id,o.resource_type,o.quantity,o.unit_price,o.status,o.created_at,c.name_fa AS seller_country FROM trade_offers o JOIN countries c ON c.id=o.seller_country_id WHERE o.status='open' ORDER BY o.created_at DESC LIMIT 100");
+ res.json({offers:q.rows,public:true});
+}));
 app.get('/api/trade/offers',auth,asyncRoute(async(req,res)=>{const q=await pool.query("SELECT o.id,o.resource_type,o.quantity,o.unit_price,o.status,o.created_at,c.name_fa AS seller_country FROM trade_offers o JOIN countries c ON c.id=o.seller_country_id WHERE o.status='open' ORDER BY o.created_at DESC LIMIT 100");res.json({offers:q.rows})}));
 app.post('/api/trade/offers',auth,asyncRoute(async(req,res)=>{
  const resource=String(req.body.resource_type||''),quantity=Number(req.body.quantity),price=Number(req.body.unit_price);
@@ -765,6 +781,10 @@ const MILITARY_CATALOG={
  missile:{label:'موشک راهبردی',branch:'missile',price:1250,steel:3,electronics:3,fuel:2,maintenance:5,power:12},
  air_defense:{label:'سامانه پدافند',branch:'defense',price:2200,steel:8,electronics:6,fuel:2,maintenance:10,power:16}
 };
+app.get('/api/public/military/units',asyncRoute(async(req,res)=>{
+ const q=await pool.query('SELECT unit_type,branch,COALESCE(SUM(quantity),0)::bigint AS quantity FROM country_military_units GROUP BY unit_type,branch ORDER BY branch,unit_type');
+ res.json({units:q.rows,catalog:Object.entries(MILITARY_CATALOG).map(([unit_type,v])=>({unit_type,...v})),public:true});
+}));
 app.get('/api/military/units',auth,asyncRoute(async(req,res)=>{
  const c=await pool.query('SELECT id FROM countries WHERE owner_id=$1',[req.user.id]);
  if(!c.rowCount)return res.status(409).json({error:'ابتدا کشور خود را انتخاب کن.'});
@@ -908,7 +928,7 @@ const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automa
 const rankingTimer=setInterval(()=>runDailyRankings().catch(e=>console.error('Daily ranking failed:',e.message)),60000);
 if(typeof rankingTimer.unref==='function')rankingTimer.unref();
 if(typeof tickTimer.unref==='function')tickTimer.unref();
-ensureAuthSchema().then(()=>ensureAiCommanders(pool)).then(resumeWorldAfterBoot).then(()=>app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT))).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
+ensureAuthSchema().then(()=>ensureAiCommanders(pool)).then(async()=>{await runAiCommanderStatements(pool).catch(e=>console.error('Initial AI commander statements failed:',e.message));const statementTimer=setInterval(()=>runAiCommanderStatements(pool).catch(e=>console.error('AI commander statement cycle failed:',e.message)),600000);if(typeof statementTimer.unref==='function')statementTimer.unref();await resumeWorldAfterBoot();app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT));}).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
 async function stopServer(){
  try{await pool.query("UPDATE world_state SET resume_on_server_start=(status='running'),status=CASE WHEN status='running' THEN 'paused' ELSE status END,updated_at=now() WHERE id=1")}catch(e){console.error('Could not pause world on shutdown:',e.message)}
  await pool.end();process.exit(0);
