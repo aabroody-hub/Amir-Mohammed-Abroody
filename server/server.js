@@ -709,7 +709,7 @@ async function runEconomicTick(){
     treasury=GREATEST(0,e.treasury+FLOOR((FLOOR(e.population*e.tax_rate/100000)::bigint+e.industry_level*100+COALESCE(p.market_value,0))*CASE WHEN c.occupied_by_country_id IS NULL THEN 1 ELSE 0.2 END)-COALESCE(m.cost,0)-e.industry_level*20),
     food=GREATEST(0,e.food-FLOOR(e.population/1000000)::bigint*8),energy=GREATEST(0,e.energy-e.industry_level*2),updated_at=now()
    FROM production p LEFT JOIN maintenance m ON m.country_id=p.country_id
-   LEFT JOIN countries c ON c.id=e.country_id
+   LEFT JOIN countries c ON c.id=p.country_id
    LEFT JOIN (SELECT count(*) AS rows_changed FROM exhausted) x ON true
    WHERE e.country_id=p.country_id RETURNING e.country_id
   `);
