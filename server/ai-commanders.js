@@ -44,6 +44,21 @@ async function isMainAdminOnline(db){
  const q=await db.query("SELECT EXISTS(SELECT 1 FROM admin_owner ao JOIN players p ON p.id=ao.player_id WHERE ao.id=1 AND p.last_seen_at>now()-interval '3 minutes') AS online");
  return q.rows[0].online===true;
 }
+const STATEMENT_TEMPLATES={
+ economic:{category:'اقتصادی',title:'بیانیه توسعه اقتصادی',body:'دولت ما تقویت تولید داخلی، گسترش زیرساخت‌ها و تجارت پایدار را در اولویت قرار می‌دهد. از همکاری اقتصادی و توافق‌های سودمند متقابل استقبال می‌کنیم.'},
+ military:{category:'امنیتی',title:'بیانیه دفاع و بازدارندگی',body:'راهبرد نظامی ما بر آمادگی دفاعی، حفاظت از حاکمیت و جلوگیری از درگیری غیرضروری استوار است. هرگونه اختلاف باید از مسیرهای دیپلماتیک نیز پیگیری شود.'},
+ technology:{category:'فناوری',title:'بیانیه پیشرفت علمی',body:'سرمایه‌گذاری در پژوهش، فناوری و آموزش، پایه قدرت پایدار کشور ماست. آماده همکاری علمی و تبادل دانش با کشورهای علاقه‌مند هستیم.'},
+ aggressive_economic_military:{category:'سیاسی',title:'بیانیه منافع ملی',body:'کشور ما برای حفظ منافع ملی و تقویت توان اقتصادی و دفاعی خود اقدام خواهد کرد. در عین حال، راه گفت‌وگو و صلح عادلانه را باز می‌دانیم.'},
+ expansionist:{category:'دیپلماسی',title:'بیانیه همکاری منطقه‌ای',body:'ما به دنبال گسترش نفوذ از مسیر توسعه، مشارکت اقتصادی و روابط دیپلماتیک هستیم. همکاری متوازن می‌تواند ثبات و رفاه مشترک ایجاد کند.'}
+};
+async function publishAiCommanderStatement(db,c){
+ const recent=await db.query("SELECT 1 FROM game_events WHERE event_type='ai_commander_statement' AND payload->>'commander_key'=$1 AND created_at>now()-interval '6 hours' LIMIT 1",[c.commander_key]);
+ if(recent.rowCount)return false;
+ const commander=COMMANDERS.find(x=>x.key===c.commander_key);
+ const template=STATEMENT_TEMPLATES[c.doctrine]||STATEMENT_TEMPLATES.expansionist;
+ await db.query("INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES('ai_commander_statement',$1,$2,$3::jsonb)",[c.country_id,c.player_id,JSON.stringify({commander:commander?.name||'فرمانده هوش مصنوعی',commander_key:c.commander_key,doctrine:c.doctrine,category:template.category,title:template.title,body:template.body})]);
+ return true;
+}
 async function runAiCommanders(db){
  const q=await db.query("SELECT ac.commander_key,ac.player_id,ac.country_id,ac.doctrine,e.treasury,m.land_readiness,m.air_readiness,m.naval_readiness FROM ai_commanders ac JOIN countries c ON c.id=ac.country_id AND c.owner_id=ac.player_id JOIN country_economy e ON e.country_id=c.id JOIN country_military m ON m.country_id=c.id ORDER BY ac.id FOR UPDATE OF e,m");
  if(!q.rowCount)return {commanders:0,admin_online:false};
@@ -52,6 +67,7 @@ async function runAiCommanders(db){
  const iranId=iranQ.rows[0]&&iranQ.rows[0].id;
  for(const c of q.rows){
   const d=c.doctrine, n=c.commander_key==='nadia_karim', money=Number(c.treasury);
+  await publishAiCommanderStatement(db,c);
   let available=money;
   const priorities=d==='economic'?['factory','mine','power_plant','farm','steelworks','consumer_factory']:d==='military'?['power_plant','mine','factory','research_lab','farm']:d==='technology'?['research_lab','electronics_factory','power_plant','factory']:d==='aggressive_economic_military'?['factory','mine','power_plant','steelworks','farm']:['factory','farm','power_plant','mine','research_lab'];
   const b=await db.query('SELECT building_type,level FROM country_buildings WHERE country_id=$1',[c.country_id]);
