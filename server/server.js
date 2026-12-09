@@ -8,6 +8,7 @@ const helmet=require('helmet');
 const cors=require('cors');
 const rateLimit=require('express-rate-limit');
 const crypto=require('crypto');
+const {ensureAiCommanders,runAiCommanders}=require('./ai-commanders');
 const {Pool}=require('pg');
 const app=express();
 const PORT=process.env.PORT||3000;
@@ -206,7 +207,7 @@ app.post('/api/auth/verify-code',asyncRoute(async(req,res)=>{
 }));
 app.post('/api/auth/login',asyncRoute(async(req,res)=>{
  const username=String(req.body.username||'').trim().toLowerCase(),password=String(req.body.password||'');
- const q=await pool.query('SELECT id,username,password_hash,role,display_name,avatar_url,is_banned FROM players WHERE username=$1',[username]);
+ const q=await pool.query('SELECT id,username,password_hash,role,display_name,avatar_url,is_banned FROM players WHERE username=$1 AND is_ai=false',[username]);
  if(!q.rowCount||!await bcrypt.compare(password,q.rows[0].password_hash))return res.status(401).json({error:'نام کاربری یا رمز عبور اشتباه است.'});if(q.rows[0].is_banned)return res.status(403).json({error:'دسترسی این حساب توسط مدیر مسدود شده است.'});
  const p=q.rows[0];await pool.query('UPDATE players SET last_seen_at=now() WHERE id=$1',[p.id]);delete p.password_hash;
  res.json({token:tokenFor(p),player:p});
@@ -697,10 +698,11 @@ async function runEconomicTick(){
    LEFT JOIN (SELECT count(*) AS rows_changed FROM exhausted) x ON true
    WHERE e.country_id=p.country_id RETURNING e.country_id
   `);
+  const aiTurn=await runAiCommanders(client);
   await client.query('UPDATE world_state SET last_tick_at=now(),updated_at=now() WHERE id=1');
   await client.query("INSERT INTO game_events(event_type,payload) VALUES('economic_tick',jsonb_build_object('countries_updated',$1,'ruleset','production-consumption-v1'))",[changed.rowCount]);
   await client.query('COMMIT');
-  return {ran:true,countries_updated:changed.rowCount};
+  return {ran:true,countries_updated:changed.rowCount,ai:aiTurn};
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }
 app.post('/api/admin/tick',auth,admin,asyncRoute(async(req,res)=>{
@@ -859,7 +861,7 @@ const tickTimer=setInterval(()=>runEconomicTick().catch(e=>console.error('Automa
 const rankingTimer=setInterval(()=>runDailyRankings().catch(e=>console.error('Daily ranking failed:',e.message)),60000);
 if(typeof rankingTimer.unref==='function')rankingTimer.unref();
 if(typeof tickTimer.unref==='function')tickTimer.unref();
-ensureAuthSchema().then(resumeWorldAfterBoot).then(()=>app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT))).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
+ensureAuthSchema().then(()=>ensureAiCommanders(pool)).then(resumeWorldAfterBoot).then(()=>app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log('WWGD server listening on '+PORT))).catch(e=>{console.error('Database migration failed:',e);process.exit(1)});
 async function stopServer(){
  try{await pool.query("UPDATE world_state SET resume_on_server_start=(status='running'),status=CASE WHEN status='running' THEN 'paused' ELSE status END,updated_at=now() WHERE id=1")}catch(e){console.error('Could not pause world on shutdown:',e.message)}
  await pool.end();process.exit(0);
