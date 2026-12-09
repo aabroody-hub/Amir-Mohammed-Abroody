@@ -777,7 +777,32 @@ app.get('/api/rankings/season',asyncRoute(async(req,res)=>{
  ]);
  res.json({season:{status:w.season_finished_at?'completed':started?'running':'waiting',day,days_total:30,days_elapsed:elapsed,started_at:w.season_started_at||null,ends_at:w.season_ends_at||null,finished_at:w.season_finished_at||null,latest_ranked_day:d},daily:{day:d,economy:economy.rows,military:military.rows,global:global.rows,overall:overall.rows},season_leaders:seasonLeaders.rows,history:history.rows});
 }));
-app.get('/api/events',asyncRoute(async(req,res)=>{const q=await pool.query(`SELECT g.id,g.event_type,g.payload,g.created_at,c.name_fa AS country_name,p.display_name FROM game_events g LEFT JOIN countries c ON c.id=g.country_id LEFT JOIN players p ON p.id=g.actor_player_id ORDER BY g.id DESC LIMIT 50`);res.json({events:q.rows})}));
+app.get('/api/events',asyncRoute(async(req,res)=>{
+ const q=await pool.query(`
+  SELECT g.id,g.event_type,g.payload,g.created_at,
+   CASE
+    WHEN g.event_type='war_declared' THEN COALESCE(c.name_fa,'کشور مهاجم')||' به '||COALESCE(target.name_fa,'کشور مقصد')
+    WHEN g.event_type IN ('war_accepted','war_rejected','war_ended') THEN COALESCE(c.name_fa,'کشور')||' در جنگ با '||COALESCE(opponent.name_fa,'کشور دیگر')
+    ELSE c.name_fa
+   END AS country_name,
+   p.display_name,
+   CASE
+    WHEN g.event_type='war_declared' THEN 'درخواست جنگ از طرف '||COALESCE(c.name_fa,'کشور ناشناس')||' علیه '||COALESCE(target.name_fa,'کشور شما')
+    WHEN g.event_type='war_accepted' THEN COALESCE(c.name_fa,'کشور')||' درخواست جنگ را پذیرفت.'
+    WHEN g.event_type='war_rejected' THEN COALESCE(c.name_fa,'کشور')||' درخواست جنگ را رد کرد.'
+    WHEN g.event_type='war_ended' THEN 'جنگ میان '||COALESCE(c.name_fa,'کشور')||' و '||COALESCE(opponent.name_fa,'کشور دیگر')||' پایان یافت.'
+    ELSE NULL
+   END AS notification_text
+  FROM game_events g
+  LEFT JOIN countries c ON c.id=g.country_id
+  LEFT JOIN countries target ON target.id::text=g.payload->>'target_country_id' AND g.event_type='war_declared'
+  LEFT JOIN game_wars w ON w.id::text=g.payload->>'war_id' AND g.event_type IN ('war_accepted','war_rejected','war_ended')
+  LEFT JOIN countries opponent ON opponent.id=CASE WHEN w.attacker_country_id=g.country_id THEN w.defender_country_id ELSE w.attacker_country_id END
+  LEFT JOIN players p ON p.id=g.actor_player_id
+  ORDER BY g.id DESC LIMIT 50
+ `);
+ res.json({events:q.rows});
+}));
 async function runDailyRankings(){
  const client=await pool.connect();
  try{
