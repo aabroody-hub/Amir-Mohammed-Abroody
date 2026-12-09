@@ -52,6 +52,8 @@ const STATEMENT_TEMPLATES={
  expansionist:{category:'دیپلماسی',title:'بیانیه همکاری منطقه‌ای',body:'ما به دنبال گسترش نفوذ از مسیر توسعه، مشارکت اقتصادی و روابط دیپلماتیک هستیم. همکاری متوازن می‌تواند ثبات و رفاه مشترک ایجاد کند.'}
 };
 async function publishAiCommanderStatement(db,c){
+ const guard=await db.query("SELECT pg_try_advisory_xact_lock(hashtext('wwgd-ai-statement-'||$1)) AS locked",[c.commander_key]);
+ if(!guard.rows[0]?.locked)return false;
  const recent=await db.query("SELECT 1 FROM game_events WHERE event_type='ai_commander_statement' AND payload->>'commander_key'=$1 AND created_at>now()-interval '10 minutes' LIMIT 1",[c.commander_key]);
  if(recent.rowCount)return false;
  const commander=COMMANDERS.find(x=>x.key===c.commander_key);
