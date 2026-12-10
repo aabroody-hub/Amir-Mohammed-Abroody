@@ -34,30 +34,54 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Prepare web assets
+      - name: Prepare web assets and stock launcher icon
         run: |
           mkdir -p www
           cp ../server/public/kroosh/index.html www/index.html
           cp ../server/public/kroosh/manifest.webmanifest www/manifest.webmanifest
           cp ../server/public/kroosh/sw.js www/sw.js
+          npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7 @capacitor/assets@^3 sharp @mdi/svg
+          node scripts/generate-icons.mjs
+          npx capacitor-assets generate --android
 
-      - name: Install Capacitor
+      - name: Install Capacitor Android project
         run: |
-          npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
           npx cap add android
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
-      - name: Build debug APK
+      - name: Configure persistent release signing when secrets exist
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: node scripts/configure-signing.mjs
+
+      - name: Build APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            ./gradlew assembleRelease
+            APK="app/build/outputs/apk/release/app-release.apk"
+          else
+            ./gradlew assembleDebug
+            APK="app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --verbose "$APK"
 
-      - name: Upload APK artifact
+      - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: KOUROSH-TAEKWONDO-debug-apk
-          path: android-app/android/app/build/outputs/apk/debug/app-debug.apk
+          name: KOUROSH-TAEKWONDO-APK
+          path: android-app/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
