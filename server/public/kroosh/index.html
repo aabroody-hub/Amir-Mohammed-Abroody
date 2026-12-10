@@ -372,7 +372,7 @@ $('judgeMode').addEventListener('change',()=>{
  ?'حالت کمک‌داور: هوش مصنوعی حرکت مشکوک را پیدا می‌کند؛ ثبت امتیاز یا خطا با تأیید داور است.'
  :'در حالت خودکار، الگوی ضربه واضح با تحلیل چند فریم امتیاز تخمینی می‌گیرد. تصویر به‌تنهایی برخورد واقعی به هوگو را ثابت نمی‌کند؛ این حالت برای آزمون و تمرین است.';
 });
-const ROOM_API='/api/taekwondo/rooms';
+const ROOM_API='https://zooming-friendship-production-c69049e5.up.railway.app/api/taekwondo/rooms';
 let roomCode='',roomToken='',roomRole='none',pollHandle=null,lastSentState='',syncInFlight=false,lastRemoteUpdate='';
 function roomHeaders(){return {'Content-Type':'application/json','X-Room-Token':roomToken};}
 async function roomRequest(url,options={}){
