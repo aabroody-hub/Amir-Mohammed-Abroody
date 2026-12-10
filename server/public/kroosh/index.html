@@ -108,7 +108,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
  </div></div>
 </section>
 <section id="page-online" class="hidden">
- <div class="panel"><h2>اتصال زنده دو گوشی</h2><p class="muted">گوشی داور یک اتاق مسابقه روی سرور ABROODY می‌سازد و گوشی دوم با کد مسابقه به همان اتاق متصل می‌شود. وضعیت مسابقه در پایگاه داده ذخیره و بین گوشی‌ها همگام می‌شود.</p>
+ <div class="panel"><h2>اتصال زنده دو گوشی</h2><p class="muted">گوشی داور یک اتاق مسابقه روی سرور مسابقات KOUROSH می‌سازد و گوشی دوم با کد مسابقه به همان اتاق متصل می‌شود. وضعیت مسابقه در پایگاه داده ذخیره و بین گوشی‌ها همگام می‌شود.</p>
  <label>روش داوری این مسابقه
  <select id="judgeMode"><option value="assist">هوش مصنوعی + تأیید داور (پیشنهادی)</option><option value="auto">داوری هوشمند خودکار (آزمایشی؛ بدون تأیید دستی)</option></select>
 </label>
@@ -387,12 +387,12 @@ async function pollRoomState(){
  if(roomRole!=='viewer'||!roomToken||!roomCode)return;
  try{
   const data=await roomRequest(`${ROOM_API}/${encodeURIComponent(roomCode)}/state`,{headers:roomHeaders()});
-  if(data.updated_at!==lastRemoteUpdate){lastRemoteUpdate=data.updated_at;renderRemote(data.state);if(data.judge_mode)$('peerStatus').textContent='وضعیت: متصل به سرور ABROODY — '+(data.judge_mode==='auto'?'حالت هوشمند آزمایشی':'تأیید داور');}
+  if(data.updated_at!==lastRemoteUpdate){lastRemoteUpdate=data.updated_at;renderRemote(data.state);if(data.judge_mode)$('peerStatus').textContent='وضعیت: متصل به سرور مسابقات KOUROSH — '+(data.judge_mode==='auto'?'حالت هوشمند آزمایشی':'تأیید داور');}
  }catch(e){peerStatus('ارتباط با سرور قطع شد: '+e.message);}
 }
 $('hostBtn').onclick=async()=>{
  try{
-  if(roomRole==='viewer')throw new Error('این گوشی قبلاً نمایشگر شده است؛ ابتدا اتصال را قطع کنید.');peerRole='host';roomRole='host';peerStatus('در حال ساخت اتاق میزبان روی سرور ABROODY...');
+  if(roomRole==='viewer')throw new Error('این گوشی قبلاً نمایشگر شده است؛ ابتدا اتصال را قطع کنید.');peerRole='host';roomRole='host';peerStatus('در حال ساخت اتاق میزبان روی سرور مسابقات KOUROSH...');
   const data=await roomRequest(ROOM_API,{method:'POST',body:JSON.stringify({state:currentMatchState(),judge_mode:$('judgeMode').value})});
   roomCode=data.code;roomToken=data.host_token;localStorage.setItem('kroosh_host_room',roomCode);localStorage.setItem('kroosh_host_token',roomToken);
   $('peerMyId').textContent='کد مسابقه: '+roomCode+' — گوشی میزبان';peerStatus('میزبان آماده است؛ حالا دوربین را فعال و تشخیص اسکلت را شروع کنید.');lastSentState='';syncOnline();
@@ -401,7 +401,7 @@ $('hostBtn').onclick=async()=>{
 $('joinBtn').onclick=async()=>{
  const code=$('peerHostId').value.trim().toUpperCase();if(!code){peerStatus('کد مسابقه را وارد کنید.');return;}
  try{
-  if(roomRole==='host')throw new Error('این گوشی میزبان است؛ نمایشگر باید روی گوشی دوم باز شود.');peerRole='viewer';roomRole='viewer';peerStatus('در حال اتصال نمایشگر دوم به سرور ABROODY...');
+  if(roomRole==='host')throw new Error('این گوشی میزبان است؛ نمایشگر باید روی گوشی دوم باز شود.');peerRole='viewer';roomRole='viewer';peerStatus('در حال اتصال نمایشگر دوم به سرور مسابقات KOUROSH...');
   const data=await roomRequest(`${ROOM_API}/${encodeURIComponent(code)}/join`,{method:'POST',body:'{}'});
   roomCode=data.code;roomToken=data.viewer_token;localStorage.setItem('kroosh_viewer_room',roomCode);localStorage.setItem('kroosh_viewer_token',roomToken);
   $('peerMyId').textContent='متصل به مسابقه: '+roomCode;peerStatus('اتصال برقرار شد؛ نمایشگر در حال دریافت اطلاعات زنده است.');
@@ -423,7 +423,7 @@ window.syncOnline=()=>{
  const state=currentMatchState(),serialized=JSON.stringify(state);if(serialized===lastSentState)return;
  syncInFlight=true;
  roomRequest(`${ROOM_API}/${encodeURIComponent(roomCode)}/state`,{method:'PUT',headers:roomHeaders(),body:JSON.stringify({state,judge_mode:$('judgeMode').value})})
-  .then(()=>{lastSentState=serialized;peerStatus('متصل به سرور ABROODY — همگام‌سازی زنده فعال است.');})
+  .then(()=>{lastSentState=serialized;peerStatus('متصل به سرور مسابقات KOUROSH — همگام‌سازی زنده فعال است.');})
   .catch(e=>peerStatus('خطا در همگام‌سازی: '+e.message))
   .finally(()=>{syncInFlight=false;});
 };
