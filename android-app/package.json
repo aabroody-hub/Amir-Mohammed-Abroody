@@ -1,0 +1,9 @@
+{
+  "name": "kourosh-taekwondo-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android wrapper for KOUROSH TAEKWONDO",
+  "scripts": {
+    "build": "npx cap sync android"
+  }
+}
