@@ -674,7 +674,7 @@ app.post('/api/trade/offers/:id/buy',auth,asyncRoute(async(req,res)=>{
  await client.query('UPDATE country_economy SET treasury=treasury-$2,'+resource+'='+resource+'+$3,updated_at=now() WHERE country_id=$1',[buyerId,total,o.quantity]);
  await creditCountryTreasury(client,o.seller_country_id,total,'trade_sale');
  await client.query("UPDATE trade_offers SET status='completed',buyer_country_id=$2,completed_at=now() WHERE id=$1",[o.id,buyerId]);
- await client.query('INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES(\'trade_completed\',$1,$2,jsonb_build_object(\'offer_id\',$3,\'resource\',$4,\'total\',$5))',[buyerId,req.user.id,o.id,resource,total]);
+ await client.query('INSERT INTO game_events(event_type,country_id,actor_player_id,payload) VALUES(\'trade_completed\',$1,$2,jsonb_build_object(\'offer_id\',$3::bigint,\'resource\',$4::text,\'total\',$5::bigint))',[buyerId,req.user.id,o.id,resource,total]);
  await client.query('COMMIT');res.json({ok:true,total});
  }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
 }));
