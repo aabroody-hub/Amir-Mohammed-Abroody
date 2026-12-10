@@ -25,6 +25,8 @@ if (!gradle.includes('signingConfigs')) {
   ].join('\n');
   gradle = gradle.replace(/buildTypes\s*\{/, signing + '\n    buildTypes {');
 }
-gradle = gradle.replace(/release\s*\{/, "release {\n            signingConfig signingConfigs.release");
+const releaseBlock = /(buildTypes\s*\{\s*release\s*\{)/;
+if (!releaseBlock.test(gradle)) throw new Error('Could not locate Android release build type.');
+gradle = gradle.replace(releaseBlock, '$1\n            signingConfig signingConfigs.release');
 fs.writeFileSync(gradlePath, gradle);
 console.log('Persistent release signing configured.');
