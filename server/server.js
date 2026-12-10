@@ -40,90 +40,6 @@ async function creditCountryTreasury(db,countryId,amount,source='income'){
  return {local,tribute,occupier_country_id:occupierId};
 }
 
-async function ensureTaekwondoSchema(){
- await pool.query(`
-  CREATE TABLE IF NOT EXISTS taekwondo_rooms(
-   code varchar(10) PRIMARY KEY,
-   host_token_hash char(64) NOT NULL,
-   viewer_token_hash char(64),
-   match_state jsonb NOT NULL DEFAULT '{}'::jsonb,
-   judge_mode varchar(12) NOT NULL DEFAULT 'assist' CHECK(judge_mode IN ('assist','auto')),
-   status varchar(12) NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','connected','closed')),
-   created_at timestamptz NOT NULL DEFAULT now(),
-   updated_at timestamptz NOT NULL DEFAULT now(),
-   expires_at timestamptz NOT NULL DEFAULT (now()+interval '8 hours')
-  );
-  CREATE INDEX IF NOT EXISTS taekwondo_rooms_expiry_idx ON taekwondo_rooms(expires_at);
- `);
-}
-function taekwondoTokenHash(token){return crypto.createHash('sha256').update(String(token||'')).digest('hex')}
-function taekwondoRoomAuth(req,row){
- const token=String(req.get('x-room-token')||'');
- if(!token)return null;
- const hash=taekwondoTokenHash(token);
- if(crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(row.host_token_hash)))return 'host';
- if(row.viewer_token_hash&&crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(row.viewer_token_hash)))return 'viewer';
- return null;
-}
-const taekwondoLimit=rateLimit({windowMs:60*1000,limit:180,standardHeaders:true,legacyHeaders:false});
-app.use('/api/taekwondo',taekwondoLimit);
-app.post('/api/taekwondo/rooms',asyncRoute(async(req,res)=>{
- const state=req.body?.state&&typeof req.body.state==='object'?req.body.state:{};
- const mode=req.body?.judge_mode==='auto'?'auto':'assist';
- const stateText=JSON.stringify(state);
- if(Buffer.byteLength(stateText)>65536)return res.status(413).json({error:'حجم وضعیت مسابقه بیش از حد مجاز است.'});
- await pool.query('DELETE FROM taekwondo_rooms WHERE expires_at<now() OR status=\'closed\'');
- for(let attempt=0;attempt<5;attempt++){
-  const code=crypto.randomBytes(5).toString('hex').toUpperCase();
-  const hostToken=crypto.randomBytes(32).toString('hex');
-  try{
-   await pool.query('INSERT INTO taekwondo_rooms(code,host_token_hash,match_state,judge_mode) VALUES($1,$2,$3::jsonb,$4)',[code,taekwondoTokenHash(hostToken),stateText,mode]);
-   return res.status(201).json({code,host_token:hostToken,state,judge_mode:mode,status:'waiting'});
-  }catch(e){if(e.code!=='23505')throw e;}
- }
- return res.status(503).json({error:'ساخت کد مسابقه ممکن نشد؛ دوباره تلاش کنید.'});
-}));
-app.post('/api/taekwondo/rooms/:code/join',asyncRoute(async(req,res)=>{
- const code=String(req.params.code||'').toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,10);
- const viewerToken=crypto.randomBytes(32).toString('hex');
- const q=await pool.query(`UPDATE taekwondo_rooms SET viewer_token_hash=$2,status='connected',updated_at=now()
-  WHERE code=$1 AND expires_at>now() AND status<>'closed'
-  RETURNING code,match_state,judge_mode,status,updated_at`,[code,taekwondoTokenHash(viewerToken)]);
- if(!q.rowCount)return res.status(404).json({error:'اتاق مسابقه پیدا نشد یا منقضی شده است.'});
- const r=q.rows[0];
- res.json({code:r.code,viewer_token:viewerToken,state:r.match_state,judge_mode:r.judge_mode,status:r.status,updated_at:r.updated_at});
-}));
-app.get('/api/taekwondo/rooms/:code/state',asyncRoute(async(req,res)=>{
- const code=String(req.params.code||'').toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,10);
- const q=await pool.query('SELECT * FROM taekwondo_rooms WHERE code=$1 AND expires_at>now() AND status<>\'closed\'',[code]);
- if(!q.rowCount)return res.status(404).json({error:'اتاق مسابقه پیدا نشد یا منقضی شده است.'});
- const role=taekwondoRoomAuth(req,q.rows[0]);
- if(!role)return res.status(401).json({error:'کلید اتصال این دستگاه معتبر نیست.'});
- res.set('Cache-Control','no-store');
- res.json({code,state:q.rows[0].match_state,judge_mode:q.rows[0].judge_mode,status:q.rows[0].status,updated_at:q.rows[0].updated_at,role});
-}));
-app.put('/api/taekwondo/rooms/:code/state',asyncRoute(async(req,res)=>{
- const code=String(req.params.code||'').toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,10);
- const current=await pool.query('SELECT * FROM taekwondo_rooms WHERE code=$1 AND expires_at>now() AND status<>\'closed\'',[code]);
- if(!current.rowCount)return res.status(404).json({error:'اتاق مسابقه پیدا نشد یا منقضی شده است.'});
- if(taekwondoRoomAuth(req,current.rows[0])!=='host')return res.status(403).json({error:'فقط گوشی میزبان اجازه تغییر نتیجه مسابقه را دارد.'});
- const state=req.body?.state;
- if(!state||typeof state!=='object'||Array.isArray(state))return res.status(400).json({error:'وضعیت مسابقه معتبر نیست.'});
- const stateText=JSON.stringify(state);
- if(Buffer.byteLength(stateText)>65536)return res.status(413).json({error:'حجم وضعیت مسابقه بیش از حد مجاز است.'});
- const mode=req.body?.judge_mode==='auto'?'auto':'assist';
- const q=await pool.query('UPDATE taekwondo_rooms SET match_state=$2::jsonb,judge_mode=$3,updated_at=now(),status=CASE WHEN viewer_token_hash IS NULL THEN \'waiting\' ELSE \'connected\' END WHERE code=$1 RETURNING updated_at',[code,stateText,mode]);
- res.json({ok:true,updated_at:q.rows[0].updated_at});
-}));
-app.delete('/api/taekwondo/rooms/:code',asyncRoute(async(req,res)=>{
- const code=String(req.params.code||'').toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,10);
- const q=await pool.query('SELECT * FROM taekwondo_rooms WHERE code=$1',[code]);
- if(!q.rowCount)return res.json({ok:true});
- if(taekwondoRoomAuth(req,q.rows[0])!=='host')return res.status(403).json({error:'فقط میزبان می‌تواند اتاق را ببندد.'});
- await pool.query('UPDATE taekwondo_rooms SET status=\'closed\',updated_at=now() WHERE code=$1',[code]);
- res.json({ok:true});
-}));
-
 async function ensureAuthSchema(){
  await pool.query(`
   ALTER TABLE players ADD COLUMN IF NOT EXISTS phone varchar(20);
@@ -260,6 +176,89 @@ app.use(cors({origin:process.env.ALLOWED_ORIGIN?process.env.ALLOWED_ORIGIN.split
 app.use(express.json({limit:'2mb'}));
 app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false}));
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
+async function ensureTaekwondoSchema(){
+ await pool.query(`
+  CREATE TABLE IF NOT EXISTS taekwondo_rooms(
+   code varchar(10) PRIMARY KEY,
+   host_token_hash char(64) NOT NULL,
+   viewer_token_hash char(64),
+   match_state jsonb NOT NULL DEFAULT '{}'::jsonb,
+   judge_mode varchar(12) NOT NULL DEFAULT 'assist' CHECK(judge_mode IN ('assist','auto')),
+   status varchar(12) NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','connected','closed')),
+   created_at timestamptz NOT NULL DEFAULT now(),
+   updated_at timestamptz NOT NULL DEFAULT now(),
+   expires_at timestamptz NOT NULL DEFAULT (now()+interval '8 hours')
+  );
+  CREATE INDEX IF NOT EXISTS taekwondo_rooms_expiry_idx ON taekwondo_rooms(expires_at);
+ `);
+}
+function taekwondoTokenHash(token){return crypto.createHash('sha256').update(String(token||'')).digest('hex')}
+function taekwondoRoomAuth(req,row){
+ const token=String(req.get('x-room-token')||'');
+ if(!token)return null;
+ const hash=taekwondoTokenHash(token);
+ if(crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(row.host_token_hash)))return 'host';
+ if(row.viewer_token_hash&&crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(row.viewer_token_hash)))return 'viewer';
+ return null;
+}
+const taekwondoLimit=rateLimit({windowMs:60*1000,limit:180,standardHeaders:true,legacyHeaders:false});
+app.use('/api/taekwondo',taekwondoLimit);
+app.post('/api/taekwondo/rooms',asyncRoute(async(req,res)=>{
+ const state=req.body?.state&&typeof req.body.state==='object'?req.body.state:{};
+ const mode=req.body?.judge_mode==='auto'?'auto':'assist';
+ const stateText=JSON.stringify(state);
+ if(Buffer.byteLength(stateText)>65536)return res.status(413).json({error:'حجم وضعیت مسابقه بیش از حد مجاز است.'});
+ await pool.query('DELETE FROM taekwondo_rooms WHERE expires_at<now() OR status=\'closed\'');
+ for(let attempt=0;attempt<5;attempt++){
+  const code=crypto.randomBytes(5).toString('hex').toUpperCase();
+  const hostToken=crypto.randomBytes(32).toString('hex');
+  try{
+   await pool.query('INSERT INTO taekwondo_rooms(code,host_token_hash,match_state,judge_mode) VALUES($1,$2,$3::jsonb,$4)',[code,taekwondoTokenHash(hostToken),stateText,mode]);
+   return res.status(201).json({code,host_token:hostToken,state,judge_mode:mode,status:'waiting'});
+  }catch(e){if(e.code!=='23505')throw e;}
+ }
+ return res.status(503).json({error:'ساخت کد مسابقه ممکن نشد؛ دوباره تلاش کنید.'});
+}));
+app.post('/api/taekwondo/rooms/:code/join',asyncRoute(async(req,res)=>{
+ const code=String(req.params.code||'').toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,10);
+ const viewerToken=crypto.randomBytes(32).toString('hex');
+ const q=await pool.query(`UPDATE taekwondo_rooms SET viewer_token_hash=$2,status='connected',updated_at=now()
+  WHERE code=$1 AND expires_at>now() AND status<>'closed'
+  RETURNING code,match_state,judge_mode,status,updated_at`,[code,taekwondoTokenHash(viewerToken)]);
+ if(!q.rowCount)return res.status(404).json({error:'اتاق مسابقه پیدا نشد یا منقضی شده است.'});
+ const r=q.rows[0];
+ res.json({code:r.code,viewer_token:viewerToken,state:r.match_state,judge_mode:r.judge_mode,status:r.status,updated_at:r.updated_at});
+}));
+app.get('/api/taekwondo/rooms/:code/state',asyncRoute(async(req,res)=>{
+ const code=String(req.params.code||'').toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,10);
+ const q=await pool.query('SELECT * FROM taekwondo_rooms WHERE code=$1 AND expires_at>now() AND status<>\'closed\'',[code]);
+ if(!q.rowCount)return res.status(404).json({error:'اتاق مسابقه پیدا نشد یا منقضی شده است.'});
+ const role=taekwondoRoomAuth(req,q.rows[0]);
+ if(!role)return res.status(401).json({error:'کلید اتصال این دستگاه معتبر نیست.'});
+ res.set('Cache-Control','no-store');
+ res.json({code,state:q.rows[0].match_state,judge_mode:q.rows[0].judge_mode,status:q.rows[0].status,updated_at:q.rows[0].updated_at,role});
+}));
+app.put('/api/taekwondo/rooms/:code/state',asyncRoute(async(req,res)=>{
+ const code=String(req.params.code||'').toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,10);
+ const current=await pool.query('SELECT * FROM taekwondo_rooms WHERE code=$1 AND expires_at>now() AND status<>\'closed\'',[code]);
+ if(!current.rowCount)return res.status(404).json({error:'اتاق مسابقه پیدا نشد یا منقضی شده است.'});
+ if(taekwondoRoomAuth(req,current.rows[0])!=='host')return res.status(403).json({error:'فقط گوشی میزبان اجازه تغییر نتیجه مسابقه را دارد.'});
+ const state=req.body?.state;
+ if(!state||typeof state!=='object'||Array.isArray(state))return res.status(400).json({error:'وضعیت مسابقه معتبر نیست.'});
+ const stateText=JSON.stringify(state);
+ if(Buffer.byteLength(stateText)>65536)return res.status(413).json({error:'حجم وضعیت مسابقه بیش از حد مجاز است.'});
+ const mode=req.body?.judge_mode==='auto'?'auto':'assist';
+ const q=await pool.query('UPDATE taekwondo_rooms SET match_state=$2::jsonb,judge_mode=$3,updated_at=now(),status=CASE WHEN viewer_token_hash IS NULL THEN \'waiting\' ELSE \'connected\' END WHERE code=$1 RETURNING updated_at',[code,stateText,mode]);
+ res.json({ok:true,updated_at:q.rows[0].updated_at});
+}));
+app.delete('/api/taekwondo/rooms/:code',asyncRoute(async(req,res)=>{
+ const code=String(req.params.code||'').toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,10);
+ const q=await pool.query('SELECT * FROM taekwondo_rooms WHERE code=$1',[code]);
+ if(!q.rowCount)return res.json({ok:true});
+ if(taekwondoRoomAuth(req,q.rows[0])!=='host')return res.status(403).json({error:'فقط میزبان می‌تواند اتاق را ببندد.'});
+ await pool.query('UPDATE taekwondo_rooms SET status=\'closed\',updated_at=now() WHERE code=$1',[code]);
+ res.json({ok:true});
+}));
 async function auth(req,res,next){
  const h=req.headers.authorization||'',token=h.startsWith('Bearer ')?h.slice(7):'';
  try{req.user=jwt.verify(token,JWT_SECRET);const q=await pool.query('SELECT is_banned FROM players WHERE id=$1',[req.user.id]);if(!q.rowCount)return res.status(401).json({error:'حساب پیدا نشد.'});if(q.rows[0].is_banned)return res.status(403).json({error:'دسترسی این حساب توسط مدیر مسدود شده است.'});await pool.query('UPDATE players SET last_seen_at=now() WHERE id=$1',[req.user.id]);next()}catch(e){if(e.name==='JsonWebTokenError'||e.name==='TokenExpiredError')return res.status(401).json({error:'برای ادامه وارد حساب شو.'});next(e)}
