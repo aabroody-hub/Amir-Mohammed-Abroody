@@ -1,11 +1,11 @@
 {
-  "name": "KROOSH TAEKWONDO",
-  "short_name": "KROOSH",
+  "name": "KOUROSH TAEKWONDO",
+  "short_name": "KOUROSH",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f5f5f2",
-  "theme_color": "#b51224",
+  "background_color": "#ffffff",
+  "theme_color": "#c51f32",
   "lang": "fa",
   "dir": "rtl",
   "icons": []
