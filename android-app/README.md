@@ -1,17 +1,13 @@
-# KOUROSH TAEKWONDO — Android build
+# KOUROSH TAEKWONDO — Android cloud build
 
-This folder contains an isolated Capacitor Android wrapper. It loads the existing hosted Taekwondo app at `https://zooming-friendship-production-c69049e5.up.railway.app/kroosh/`.
+This isolated Capacitor wrapper packages the KOUROSH web interface inside the APK. The match-room synchronization calls the existing ABROODY backend at `https://zooming-friendship-production-c69049e5.up.railway.app/api/taekwondo/rooms`.
 
-## Cloud build
+## Build the APK in GitHub Actions
 
-GitHub Actions workflow: `.github/workflows/build-kourosh-taekwondo-android.yml`.
-
-1. Open the repository's Actions tab.
+1. Open the repository's **Actions** tab.
 2. Select **Build KOUROSH TAEKWONDO APK**.
-3. Select **Run workflow** and branch `build/kourosh-taekwondo-android`.
-4. After the run succeeds, open its run page and download the `KOUROSH-TAEKWONDO-debug-apk` artifact.
-5. Extract the ZIP on the Xiaomi phone and install `app-debug.apk`. Android may ask permission to install unknown apps for the browser/file manager used.
+3. Run the workflow on branch `build/kourosh-taekwondo-android` (if manual dispatch is unavailable, confirm that Actions are enabled for the repository; a push to this branch also triggers the workflow).
+4. When the run succeeds, open the run page and download artifact `KOUROSH-TAEKWONDO-debug-apk`.
+5. Extract the ZIP on the Xiaomi phone and install `app-debug.apk`. If Android asks, allow the file manager/browser to install unknown apps.
 
-This first cloud build produces a debug APK for testing, not a Play Store release-signed APK. The wrapper points to the currently hosted app; no server deployment, database change, or production code change is performed by this branch.
-
-The app needs an internet connection because the game is loaded from the existing hosted site. Offline gameplay is not included in this first wrapper build.
+The output is a debug APK for device testing, not a Play Store release-signed APK. The app bundles the interface locally but still needs internet for room synchronization and external runtime assets. This branch does not deploy, edit, or restart the production server and does not modify the production database.
