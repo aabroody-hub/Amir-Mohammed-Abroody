@@ -1,0 +1,15 @@
+{
+  "appId": "com.abroody.kourosh",
+  "appName": "KOUROSH TAEKWONDO",
+  "webDir": "www",
+  "server": {
+    "url": "https://zooming-friendship-production-c69049e5.up.railway.app/kroosh/",
+    "cleartext": false,
+    "allowNavigation": [
+      "zooming-friendship-production-c69049e5.up.railway.app"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
