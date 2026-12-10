@@ -148,7 +148,7 @@ document.getElementById('mainTimer').textContent=fmt(S.remaining);
 document.getElementById('restTimer').textContent='استراحت: '+fmt(S.restRemaining);
 document.getElementById('matchStatus').textContent=S.resting?'زمان استراحت':S.running?'در حال مسابقه':'متوقف / آماده';
 document.getElementById('eventLog').innerHTML=S.events.slice().reverse().map(e=>`<div>${e.time} — ${e.text}</div>`).join('')||'هنوز رویدادی ثبت نشده است.';
- syncOnline();
+ if(window.syncOnline)window.syncOnline();
 }
 function log(text){S.events.push({time:new Date().toLocaleTimeString('fa-IR'),text});}
 function announce(text){if('speechSynthesis'in window){speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(text);u.lang='fa-IR';u.rate=.92;speechSynthesis.speak(u)}}
