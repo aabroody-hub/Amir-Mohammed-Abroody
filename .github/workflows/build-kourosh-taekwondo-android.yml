@@ -42,12 +42,12 @@ jobs:
           cp ../server/public/kroosh/sw.js www/sw.js
           npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7 @capacitor/assets@^3 sharp @mdi/svg
           node scripts/generate-icons.mjs
-          npx capacitor-assets generate --android
 
       - name: Install Capacitor Android project
         run: |
           npx cap add android
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
+          npx capacitor-assets generate --android
           npx cap sync android
 
       - name: Configure persistent release signing when secrets exist
