@@ -45,6 +45,7 @@ jobs:
         run: |
           npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7
           npx cap add android
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
       - name: Build debug APK
