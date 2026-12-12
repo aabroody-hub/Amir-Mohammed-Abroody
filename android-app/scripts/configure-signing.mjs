@@ -19,11 +19,11 @@ if (!gradle.includes('signingConfigs')) {
     "    keyPassword '" + bundle.keyPassword + "'",
     '  }',
     '}'
-  ].join('\\n');
-  gradle = gradle.replace(/buildTypes\\s*\\{/, signing + '\\n    buildTypes {');
+  ].join(String.fromCharCode(10));
+  if (!gradle.includes('buildTypes {')) throw new Error('Could not locate buildTypes block.');
+  gradle = gradle.replace('buildTypes {', signing + String.fromCharCode(10) + '    buildTypes {');
 }
-const releaseBlock = /(buildTypes\\s*\\{\\s*release\\s*\\{)/;
-if (!releaseBlock.test(gradle)) throw new Error('Could not locate Android release build type.');
-gradle = gradle.replace(releaseBlock, '$1\\n            signingConfig signingConfigs.release');
+if (!gradle.includes('release {')) throw new Error('Could not locate release build type.');
+gradle = gradle.replace('release {', 'release {' + String.fromCharCode(10) + '            signingConfig signingConfigs.release');
 fs.writeFileSync(gradlePath, gradle);
 console.log('Persistent KOUROSH release signing configured.');
