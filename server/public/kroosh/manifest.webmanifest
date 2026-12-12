@@ -8,5 +8,7 @@
   "theme_color": "#c51f32",
   "lang": "fa",
   "dir": "rtl",
-  "icons": []
+  "icons": [
+    {"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+  ]
 }
