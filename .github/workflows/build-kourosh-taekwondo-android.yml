@@ -54,6 +54,8 @@ jobs:
       - name: Install Capacitor Android project
         run: |
           npx cap add android
+          sed -i 's/versionCode 1/versionCode 2/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.1.0"/' android/app/build.gradle
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx capacitor-assets generate --android
           npx cap sync android
