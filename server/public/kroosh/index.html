@@ -264,21 +264,23 @@ async function loadPose(){
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
  ];
- let loadErrors=[];
+ let loadErrors=[],selectedDelegate='';
  for(const model of models){
   try{
    poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetPath:model,delegate:'GPU'}});
+   selectedDelegate='GPU';
    break;
   }catch(gpu){
    try{
     poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetPath:model,delegate:'CPU'}});
+    selectedDelegate='CPU';
     break;
    }catch(cpu){loadErrors.push((gpu.message||'GPU')+' / '+(cpu.message||'CPU'));}
   }
  }
  if(!poseLandmarker)throw new Error('مدل‌های تشخیص بدن بارگذاری نشدند: '+loadErrors.join(' | '));
  visionReady=true;
- $('visionState').textContent='مدل اسکلت بدن آماده است — '+(gpuError?'حالت سازگار CPU':'حالت GPU');
+ $('visionState').textContent='مدل اسکلت بدن آماده است — پردازشگر '+selectedDelegate;
  return poseLandmarker;
 }
 
