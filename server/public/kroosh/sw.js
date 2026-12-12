@@ -1,5 +1,5 @@
-const CACHE='kourosh-shell-v11-solo-score-modes-1-4-0';
-const FILES=['./','./index.html','./manifest.webmanifest'];
+const CACHE='kourosh-shell-v12-kick-contact-1-5-0';
+const FILES=['./','./index.html','./manifest.webmanifest','./icon.svg'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
