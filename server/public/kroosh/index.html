@@ -268,7 +268,7 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
 
 <script type="module">
 const $=id=>document.getElementById(id);
-let mediaStream=null, poseLandmarker=null, detectLoop=false, lastKick={left:0,right:0}, lastEventAt=0;
+let mediaStream=null, poseLandmarker=null, detectLoop=false, lastKick={left:0,right:0}, lastPunch={left:0,right:0}, lastEventAt=0;
 let peer=null, peerConn=null, peerRole='none', visionReady=false;
 const VISION_CDNS=[
  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
@@ -626,23 +626,51 @@ function runFrame(){
       break;
      }
     }
+    // Punch detection: require a visible wrist moving outward with clear elbow-to-wrist extension.
+    // In bag mode, also require the fist landmark to approach the calibrated target zone.
+    if(!strike){
+     for(const arm of pose.arms){
+      const old=prev?.wrists?.[arm.side];
+      if(!old||dt<=0||dt>420)continue;
+      const wrist=arm.wrist;
+      const travel=Math.hypot(wrist.x-old.x,wrist.y-old.y);
+      const reach=Math.hypot(wrist.x-arm.elbow.x,wrist.y-arm.elbow.y);
+      const oldReach=Math.hypot(old.x-old.elbowX,old.y-old.elbowY);
+      const extension=reach-oldReach;
+      const shoulderReach=Math.hypot(wrist.x-arm.shoulder.x,wrist.y-arm.shoulder.y);
+      const oldShoulderReach=Math.hypot(old.x-old.shoulderX,old.y-old.shoulderY);
+      const extending=extension>.018||shoulderReach-oldShoulderReach>.025;
+      if(travel<.022||!extending||reach<.105)continue;
+      if($('targetMode').value==='bag'){
+       if(!bagTarget)continue;
+       const mx=Math.max(.045,bagTarget.w*.16),my=Math.max(.035,bagTarget.h*.09);
+       const near=wrist.x>=bagTarget.x-mx&&wrist.x<=bagTarget.x+bagTarget.w+mx&&wrist.y>=bagTarget.y-my&&wrist.y<=bagTarget.y+bagTarget.h+my;
+       const cx=bagTarget.x+bagTarget.w/2,cy=bagTarget.y+bagTarget.h/2;
+       const toward=Math.hypot(wrist.x-cx,wrist.y-cy)<=Math.hypot(old.x-cx,old.y-cy)+.015;
+       if(!near||!toward)continue;
+      }
+      strike={kind:'punch',height:'body',side:arm.side,description:$('targetMode').value==='bag'?'مشت به محدوده کیسه (تشخیص تصویری)':'مشت مستقیم تشخیص داده شد'};
+      break;
+     }
+    }
     previousBodies[slot]={
      t:now,center:pose.center,torsoAngle:pose.torsoAngle,
      ankles:{
       left:(()=>{const x=pose.legs.find(v=>v.side==='left');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})(),
       right:(()=>{const x=pose.legs.find(v=>v.side==='right');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})()
      },
-     wrists:{left:pose.arms.find(x=>x.side==='left')?.wrist&&{x:pose.arms.find(x=>x.side==='left').wrist.x,y:pose.arms.find(x=>x.side==='left').wrist.y},
-             right:pose.arms.find(x=>x.side==='right')?.wrist&&{x:pose.arms.find(x=>x.side==='right').wrist.x,y:pose.arms.find(x=>x.side==='right').wrist.y}}
+     wrists:{left:(()=>{const a=pose.arms.find(x=>x.side==='left');return a?{x:a.wrist.x,y:a.wrist.y,elbowX:a.elbow.x,elbowY:a.elbow.y,shoulderX:a.shoulder.x,shoulderY:a.shoulder.y}:null;})(),
+             right:(()=>{const a=pose.arms.find(x=>x.side==='right');return a?{x:a.wrist.x,y:a.wrist.y,elbowX:a.elbow.x,elbowY:a.elbow.y,shoulderX:a.shoulder.x,shoulderY:a.shoulder.y}:null;})()}
     };
-    if(strike&&now-lastStrike[slot]>1100){
-     lastStrike[slot]=now;
+    const strikeCooldown=strike?.kind==='punch'?lastPunch[slot]:lastStrike[slot];
+    if(strike&&now-strikeCooldown>850){
+     if(strike.kind==='punch')lastPunch[slot]=now;else lastStrike[slot]=now;
      const teamFa=team==='red'?'قرمز':'آبی';
-     const target=$('targetMode').value==='bag'?'برخورد تخمینی با محدوده کیسه‌بوکس':'ضربه پا در هوا';
+     const target=strike.kind==='punch'?'مشت — '+($('targetMode').value==='bag'?'نزدیکی به محدوده کیسه':'حرکت دست در هوا'):($('targetMode').value==='bag'?'برخورد تخمینی با محدوده کیسه‌بوکس':'ضربه پا در هوا');
      const angleDelta=(a,b)=>{if(!Number.isFinite(a)||!Number.isFinite(b))return 0;let d=a-b;while(d>Math.PI)d-=Math.PI*2;while(d< -Math.PI)d+=Math.PI*2;return Math.abs(d)*180/Math.PI;};
      const torsoTurn=prev&&dt>0&&dt<450?angleDelta(pose.torsoAngle,prev.torsoAngle):0;
-     const isRotational=torsoTurn>=32;
-     const scoreType=isRotational?(strike.height==='head'?'spinHead':'spinBody'):(strike.height==='head'?'head':'body');
+     const isRotational=strike.kind!=='punch'&&torsoTurn>=32;
+     const scoreType=strike.kind==='punch'?'punch':(isRotational?(strike.height==='head'?'spinHead':'spinBody'):(strike.height==='head'?'head':'body'));
      const pointValue=points[scoreType];
      if(S.resting){
       vLog('حرکت '+strike.description+' برای '+teamFa+' تشخیص داده شد؛ در زمان استراحت امتیاز ثبت نمی‌شود.');
@@ -651,11 +679,11 @@ function runFrame(){
      }else if(solo&&$('soloScoringMode').value==='auto'){
       pendingVisionPoint=null;$('visionApproval').hidden=true;
       window.krooshAddPoint(team,scoreType);
-      vLog('ثبت سریع خودکار انفرادی: '+teamFa+' — '+(isRotational?'ضربه چرخشی تشخیص اولیه':'ضربه مستقیم تشخیص اولیه')+' — '+strike.description+' — '+pointValue+' امتیاز.');
+      vLog('ثبت سریع خودکار انفرادی: '+teamFa+' — '+(strike.kind==='punch'?'مشت':(isRotational?'ضربه چرخشی تشخیص اولیه':'ضربه مستقیم تشخیص اولیه'))+' — '+strike.description+' — '+pointValue+' امتیاز.');
       $('visionState').textContent='امتیاز به‌صورت خودکار ثبت شد: '+teamFa+' — '+pointValue+' امتیاز';
      }else{
-      queueVisionApproval(team,scoreType,(isRotational?'ضربه چرخشی — ':'ضربه مستقیم — ')+strike.description,target);
-      vLog('پیشنهاد حرکت برای '+teamFa+': '+strike.description+' — '+pointValue+' امتیاز احتمالی؛ '+(isRotational?'چرخشی':'مستقیم')+'؛ منتظر تأیید داور.');
+      queueVisionApproval(team,scoreType,(strike.kind==='punch'?'مشت — ':(isRotational?'ضربه چرخشی — ':'ضربه مستقیم — '))+strike.description,target);
+      vLog('پیشنهاد حرکت برای '+teamFa+': '+strike.description+' — '+pointValue+' امتیاز احتمالی؛ '+(strike.kind==='punch'?'مشت':(isRotational?'چرخشی':'مستقیم'))+'؛ منتظر تأیید داور.');
      }
     }
    });
