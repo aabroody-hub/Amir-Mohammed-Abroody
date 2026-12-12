@@ -199,7 +199,7 @@ button:active{transform:translateY(1px) scale(.985);filter:brightness(1.15)}
 </style>
 </head>
 <body>
-<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB · VERSION 1.5.8</div></header>
+<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB · VERSION 1.5.9</div></header>
 <nav>
 <button class="active" data-page="score">تابلوی امتیازات</button>
 <button data-page="control">کنترل داوری</button>
@@ -633,7 +633,7 @@ function drawPose(result,w,h){
 async function startDetection(){
  lastInferenceAt=0;
  if(roomRole==='viewer'){$('visionState').textContent='دوربین فقط روی گوشی میزبان فعال می‌شود.';return;}if(!mediaStream){await startCamera();if(!mediaStream)return;}
- try{await loadPose();detectLoop=true;previousBodies={left:null,right:null};stableSkeletons=[];stableSkeletonAt=[];lastStrike={left:0,right:0};$('visionState').textContent='مدل آماده است؛ تمام بدن را داخل کادر نگه دارید.';runFrame();}
+ try{await loadPose();detectLoop=true;previousBodies={left:null,right:null};lastStrike={left:0,right:0};$('visionState').textContent='مدل آماده است؛ تمام بدن را داخل کادر نگه دارید.';runFrame();}
  catch(e){detectLoop=false;$('visionState').textContent='بارگذاری مدل متوقف شد: '+e.message+' — اتصال اینترنت و فضای ذخیره‌سازی را بررسی کنید؛ سپس دوباره «شروع تشخیص حرکت» را بزنید.';}
 }
 
