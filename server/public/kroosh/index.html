@@ -111,7 +111,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
 <section id="page-online" class="hidden">
  <div class="panel"><h2>اتصال زنده دو گوشی</h2><p class="muted">گوشی داور یک اتاق مسابقه روی سرور مسابقات KOUROSH می‌سازد و گوشی دوم با کد مسابقه به همان اتاق متصل می‌شود. وضعیت مسابقه در پایگاه داده ذخیره و بین گوشی‌ها همگام می‌شود.</p>
  <label>روش داوری این مسابقه
- <select id="judgeMode"><option value="assist">هوش مصنوعی + تأیید داور (پیشنهادی)</option><option value="auto">داوری هوشمند خودکار (آزمایشی؛ بدون تأیید دستی)</option></select>
+ <select id="judgeMode"><option value="auto" selected>داوری هوشمند خودکار (آزمایشی؛ بدون تأیید دستی)</option><option value="assist">هوش مصنوعی + تأیید داور (پیشنهادی)</option></select>
 </label>
 <p class="muted" id="judgeModeNote">در حالت پیشنهادی، هوش مصنوعی رویداد احتمالی را اعلام می‌کند و داور آن را تأیید می‌کند.</p>
 <div class="row"><button class="btn primary" id="hostBtn">۱) میزبان + دوربین + داوری هوشمند</button><button class="btn secondary" id="joinBtn">۲) اتصال نمایشگر دوم</button></div>
@@ -349,7 +349,7 @@ function runFrame(){
     // Track ankles continuously, including while the foot is still on the ground.
     for(const leg of pose.legs){
      const old=prev?.ankles?.[leg.side];
-     const lift=old&&dt<350?(old.y-leg.ankle.y):0;
+     const lift=old!==undefined&&dt<350?(old-leg.ankle.y):0;
      if(leg.angle>128&&leg.ankle.y<leg.hip.y-.015&&lift>.012) {
       strike={kind:'kick',height:leg.ankle.y<pose.shouldersY-.08?'head':'body',description:'ضربه پا'};
       break;
@@ -380,8 +380,8 @@ function runFrame(){
      const scoreType=strike.kind==='punch'?'punch':(strike.height==='head'?'head':'body');
      const pointValue=points[scoreType];
      if($('judgeMode').value==='auto'){
-      if(!S.running||S.resting){
-       vLog('حرکت '+strike.description+' برای '+teamFa+' تشخیص داده شد؛ برای ثبت امتیاز، زمان مسابقه را شروع کنید.');
+      if(S.resting){
+       vLog('حرکت '+strike.description+' برای '+teamFa+' تشخیص داده شد؛ در زمان استراحت امتیاز ثبت نمی‌شود.');
       }else{
        window.krooshAddPoint(team,scoreType);
        vLog('ثبت تخمینی '+target+': '+strike.description+' برای '+teamFa+'، '+pointValue+' امتیاز.');
