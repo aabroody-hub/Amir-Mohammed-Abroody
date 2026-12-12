@@ -54,36 +54,31 @@ jobs:
       - name: Install Capacitor Android project
         run: |
           npx cap add android
-          sed -i 's/versionCode 1/versionCode 2/' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.1.0"/' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 3/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.2.0"/' android/app/build.gradle
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx capacitor-assets generate --android
           npx cap sync android
 
-      - name: Configure persistent release signing when secrets exist
+      - name: Configure persistent release signing
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KOUROSH_SIGNING_BUNDLE: ${{ secrets.KOUROSH_SIGNING_BUNDLE }}
+          
+          
+          
         run: node scripts/configure-signing.mjs
 
       - name: Build APK
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KOUROSH_SIGNING_BUNDLE: ${{ secrets.KOUROSH_SIGNING_BUNDLE }}
+          
+          
+          
         run: |
           cd android
           chmod +x gradlew
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            ./gradlew assembleRelease
-            APK="app/build/outputs/apk/release/app-release.apk"
-          else
-            ./gradlew assembleDebug
-            APK="app/build/outputs/apk/debug/app-debug.apk"
-          fi
+          ./gradlew assembleRelease
+          APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose "$APK"
