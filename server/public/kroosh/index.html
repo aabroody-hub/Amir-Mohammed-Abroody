@@ -199,7 +199,7 @@ button:active{transform:translateY(1px) scale(.985);filter:brightness(1.15)}
 </style>
 </head>
 <body>
-<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB · VERSION 1.5.7</div></header>
+<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB · VERSION 1.5.8</div></header>
 <nav>
 <button class="active" data-page="score">تابلوی امتیازات</button>
 <button data-page="control">کنترل داوری</button>
@@ -525,7 +525,20 @@ async function loadPose(){
    }catch(gpu){
     try{
      poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetBuffer:new Uint8Array(bytes),delegate:'CPU'}});
-    }catch(cpu){throw new Error('GPU: '+describeVisionError(gpu)+' | CPU: '+describeVisionError(cpu));}
+    }catch(cpu){
+     // Some Android WebViews pass the basic SIMD feature probe but fail while
+     // instantiating the full MediaPipe SIMD runtime. Retry with the bundled
+     // non-SIMD WASM build before abandoning this model.
+     const noSimdFiles={
+      wasmLoaderPath:new URL('./vendor/mediapipe/wasm/vision_wasm_nosimd_internal.js',moduleBase).href,
+      wasmBinaryPath:new URL('./vendor/mediapipe/wasm/vision_wasm_nosimd_internal.wasm',moduleBase).href
+     };
+     try{
+      poseLandmarker=await vision.PoseLandmarker.createFromOptions(noSimdFiles,{...common,baseOptions:{modelAssetBuffer:new Uint8Array(bytes),delegate:'CPU'}});
+     }catch(noSimd){
+      throw new Error('GPU: '+describeVisionError(gpu)+' | CPU: '+describeVisionError(cpu)+' | CPU بدون SIMD: '+describeVisionError(noSimd));
+     }
+    }
    }
    visionReady=true;
    $('visionState').textContent='تشخیص اسکلت آماده است — '+candidate.name+' — '+(activeVisionCdn==='local'?'کتابخانه داخلی':'کتابخانه جایگزین');
