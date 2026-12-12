@@ -1,37 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
- <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#15964b"/><stop offset="1" stop-color="#075b35"/></linearGradient>
- <linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff394b"/><stop offset="1" stop-color="#a90020"/></linearGradient>
- <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#58b8ff"/><stop offset="1" stop-color="#0754bf"/></linearGradient>
- <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="13"/></filter>
+ <linearGradient id="bg" x2="0.9" y2="1"><stop stop-color="#090b12"/><stop offset="1" stop-color="#171018"/></linearGradient>
+ <linearGradient id="fire" x2="0" y2="1"><stop stop-color="#fff36a"/><stop offset=".35" stop-color="#ff7a19"/><stop offset="1" stop-color="#d60024"/></linearGradient>
+ <linearGradient id="red" x2="1" y2="1"><stop stop-color="#ff394b"/><stop offset="1" stop-color="#9d001e"/></linearGradient>
+ <linearGradient id="white" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#b9c9dc"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="18"/></filter>
 </defs>
-<rect width="1024" height="1024" rx="210" fill="url(#g)"/>
-<circle cx="512" cy="512" r="430" fill="none" stroke="#003d28" stroke-width="24" opacity=".35"/>
-<!-- red championship crescent on the right -->
-<path d="M650 115 A410 410 0 1 1 650 909 A335 335 0 1 0 650 115Z" fill="url(#r)" stroke="#ff6672" stroke-width="12"/>
-<path d="M744 205 A335 335 0 0 1 744 819" fill="none" stroke="#ffd0d3" stroke-width="8" opacity=".6"/>
-<text font-family="Arial,sans-serif" font-size="46" font-weight="900" letter-spacing="3" fill="#fff"><textPath href="#arc" startOffset="50%" text-anchor="middle">KOUROSH CHAMPIONSHIP</textPath></text>
-<defs><path id="arc" d="M 775 195 A 355 355 0 0 1 775 829"/></defs>
-<!-- Olympic-style rings arranged on upper-left crescent -->
-<g fill="none" stroke-width="17">
- <circle cx="290" cy="190" r="45" stroke="#fff"/><circle cx="390" cy="190" r="45" stroke="#f4cf42"/><circle cx="490" cy="190" r="45" stroke="#fff"/>
- <circle cx="340" cy="260" r="45" stroke="#fff"/><circle cx="440" cy="260" r="45" stroke="#e83c4b"/>
+<rect width="1024" height="1024" rx="190" fill="url(#bg)"/>
+<rect x="14" y="14" width="996" height="996" rx="178" fill="none" stroke="#b10b2b" stroke-width="18"/>
+<path d="M640 65 A455 455 0 1 1 640 959 A365 365 0 1 0 640 65Z" fill="url(#red)" stroke="#ff5264" stroke-width="12"/>
+<path d="M714 130 A382 382 0 0 1 714 894" fill="none" stroke="#ffb5bc" stroke-width="7" opacity=".8"/>
+<path d="M345 215 L420 90 L490 210 L560 80 L620 250 L535 205 L480 300 L420 225Z" fill="url(#fire)" opacity=".9" filter="url(#glow)"/>
+<path d="M315 385 L315 760 L420 760 L420 560 L510 675 L600 560 L600 760 L705 760 L705 385 L600 385 L510 500 L420 385Z" fill="#260d0b" stroke="#ff4c18" stroke-width="25" stroke-linejoin="round"/>
+<path d="M315 365 L315 745 L420 745 L420 545 L510 660 L600 545 L600 745 L705 745 L705 365 L600 365 L510 480 L420 365Z" fill="#090b12" stroke="url(#fire)" stroke-width="15" stroke-linejoin="round"/>
+<path d="M330 355 L330 735 L420 735 L420 555 L510 660 L600 555 L600 735 L690 735 L690 355 L600 355 L510 465 L420 355Z" fill="none" stroke="#ff9b27" stroke-width="6" opacity=".85"/>
+<!-- Taekwondo athlete performing a high kick -->
+<g fill="url(#white)" stroke="#e9f4ff" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+ <circle cx="205" cy="275" r="62"/>
+ <path d="M174 350 Q235 315 286 370 L333 485 L270 565 L185 485 L145 410Z"/>
+ <path d="M220 390 L125 455 L88 415 L48 470 L152 535 L255 475Z"/>
+ <path d="M275 390 L355 335 L405 375 L330 470 L286 495Z"/>
+ <path d="M260 515 L330 590 L310 710 L235 710 L210 600Z"/>
+ <path d="M302 575 L385 625 L430 675 L392 720 L300 675 L260 625Z"/>
+ <path d="M300 425 L405 340 L520 255 L625 245 L645 285 L520 335 L405 450Z"/>
+ <path d="M600 240 L690 195 L752 205 L770 245 L665 285 L625 280Z"/>
 </g>
-<!-- blue M in the center -->
-<path d="M340 420 L340 665 L415 665 L415 535 L510 635 L605 535 L605 665 L680 665 L680 420 L610 420 L510 525 L410 420Z" fill="#001e42" opacity=".28" transform="translate(0 13)"/>
-<path d="M340 405 L340 650 L415 650 L415 520 L510 620 L605 520 L605 650 L680 650 L680 405 L610 405 L510 510 L410 405Z" fill="url(#b)" stroke="#bfe7ff" stroke-width="10" stroke-linejoin="round"/>
-<!-- faceless white taekwondo athlete performing a high yop-chagi -->
-<g fill="#fff" stroke="#dff7ff" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
- <path d="M230 465 Q258 425 300 440 L340 480 L316 530 L270 520 L238 500Z"/>
- <path d="M268 490 L210 540 L165 515 L140 552 L210 585 L295 535Z"/>
- <path d="M295 465 L350 410 L395 425 L352 495 L315 525Z"/>
- <path d="M330 490 L395 520 L445 495 L460 525 L400 565 L310 535Z"/>
- <path d="M285 530 L350 590 L330 665 L275 665 L250 610Z"/>
- <path d="M330 610 L385 645 L425 690 L395 720 L330 680 L290 645Z"/>
- <path d="M320 520 L385 485 L435 430 L480 440 L430 520 L365 565Z"/>
- <path d="M410 470 L505 420 L590 418 L620 450 L515 475 L445 510Z"/>
- <path d="M270 430 Q300 370 345 400 L375 445 L340 485 L290 475Z"/>
-</g>
-<!-- head deliberately featureless -->
-<circle cx="316" cy="380" r="56" fill="#fff" stroke="#dff7ff" stroke-width="10"/>
+<g fill="#c90027" stroke="#ff8d9b" stroke-width="8"><path d="M650 207 Q700 170 752 202 L774 248 Q720 280 670 263Z"/><path d="M130 430 L85 415 L45 470 L110 495 L160 465Z"/></g>
+<path d="M145 345 Q205 320 260 360" fill="none" stroke="#111827" stroke-width="18"/>
+<text x="830" y="512" fill="#fff" font-family="Arial,sans-serif" font-size="46" font-weight="900" text-anchor="middle" transform="rotate(90 830 512)">KOUROSH</text>
+<text x="830" y="512" fill="#fff" font-family="Arial,sans-serif" font-size="25" font-weight="800" letter-spacing="3" text-anchor="middle" transform="rotate(90 830 512)" dy="55">CHAMPIONSHIP CLUB</text>
+<path d="M80 895 Q300 970 530 900" fill="none" stroke="url(#fire)" stroke-width="20" stroke-linecap="round"/>
 </svg>
