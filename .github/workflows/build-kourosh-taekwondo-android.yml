@@ -1,6 +1,7 @@
 name: Build KOUROSH TAEKWONDO APK
 # Rebuild after pose tracking improvements
 # Trigger APK rebuild after correcting PoseLandmarker initialization.
+# Include improved kick tracking and separate per-athlete event timing.
 
 on:
   workflow_dispatch:
