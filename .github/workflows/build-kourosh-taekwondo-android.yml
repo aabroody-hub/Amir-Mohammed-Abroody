@@ -5,6 +5,7 @@ name: Build KOUROSH TAEKWONDO APK
 # Build offline landscape scoring, persistent reports and enhanced pose skeleton view.
 # Include stable two-athlete tracking and revised scoring pictograms.
 # Enable fullscreen landscape orientation for offline referee mode.
+# Ensure report columns remain red-right and blue-left in RTL layout.
 
 on:
   workflow_dispatch:
