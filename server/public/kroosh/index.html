@@ -86,7 +86,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
 
 </style></head>
 <body>
-<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB</div></header>
+<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB · نسخه 1.1.0</div></header>
 <nav>
 <button class="active" data-page="score">تابلوی امتیازات</button>
 <button data-page="control">کنترل داوری</button>
@@ -136,7 +136,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
 <div class="panel"><div class="row"><button class="btn primary" id="startBtn">شروع مسابقه</button><button class="btn secondary" id="pauseBtn">توقف</button><button class="btn light" id="nextBtn">راند بعدی</button></div><p class="muted">این نسخه، تابلوی عملیاتی و کنترل دستی داوری را فراهم می‌کند. تشخیص خودکار ضربه و خطا هنوز به مدل بینایی ماشین و داده‌های حسگر نیاز دارد.</p></div>
 </section>
 <section id="page-control" class="hidden">
-<div class="panel"><h2>ثبت امتیاز و رویداد</h2><p class="muted">امتیاز فقط با تأیید داور ثبت می‌شود. در صورت خطا، زمان متوقف و اعلام صوتی انجام می‌شود.</p>
+<div class="panel"><h2>ثبت امتیاز و رویداد</h2><p class="muted">ثبت دستی امتیاز و اخطار برای داوری حضوری؛ امتیاز تمرین تصویری در صفحه «داوری تصویری» خودکار ثبت می‌شود.</p>
 <div class="controls">
 <div class="controlteam red"><h3>بازیکن قرمز</h3><div class="action">
 <button onclick="addPoint('red','punch')">مشت +۱</button><button onclick="addPoint('red','body')">هوگو +۲</button><button onclick="addPoint('red','head')">سر +۳</button><button onclick="addPoint('red','spinBody')">چرخشی هوگو +۴</button><button onclick="addPoint('red','spinHead')">چرخشی سر +۶</button><button class="warn" onclick="foul('red','خروج از محدوده')">خروج از خط</button><button class="warn" onclick="foul('red','گرفتن حریف')">گرفتن</button><button class="warn" onclick="foul('red','افتادن غیرمجاز')">افتادن / خطا</button><button class="penalty" onclick="foul('red','خطای دیگر')">خطای دیگر</button>
@@ -151,7 +151,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
 <section id="page-vision" class="hidden">
  <div class="panel">
   <h2>موتور داوری تصویری KOUROSH</h2>
-  <p class="muted">حالت تمرین انفرادی یا دونفره را انتخاب کنید. دوربین بدن و مفصل‌ها را ردیابی می‌کند و ضربه پا یا مشت به هوا و تمرین با کیسه را به‌صورت تخمینی ثبت می‌کند. این تشخیص جای حسگر برخورد رسمی را نمی‌گیرد.</p>
+  <p class="muted">امتیازدهی تمرینی خودکار فعال است: وقتی حرکت مشت یا ضربه پا تشخیص داده شود، امتیاز بلافاصله ثبت می‌شود و تأیید داور لازم نیست. در تمرین در هوا، امتیاز نشان‌دهنده اجرای حرکت است، نه اثبات برخورد قانونی در مسابقه رسمی.</p>
   <div class="row"><label>حالت تمرین<select id="visionMode"><option value="solo">انفرادی — یک ورزشکار</option><option value="duo">دونفره — دو ورزشکار</option></select></label><label>نوع تمرین<select id="targetMode"><option value="air">ضربه در هوا</option><option value="bag">تمرین با کیسه‌بوکس</option></select></label></div>
   <div class="row"><button class="btn primary" id="cameraStart">فعال‌سازی دوربین</button><button class="btn light" id="cameraFlip">تغییر دوربین</button><button class="btn light" id="cameraStop">خاموش‌کردن دوربین</button></div>
   <div class="cameraBox"><video id="cameraVideo" autoplay playsinline muted></video><canvas id="poseCanvas"></canvas></div>
@@ -169,10 +169,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
   <div class="visionCards"><div><b>ورزشکار سمت چپ</b><span id="leftPose">در انتظار تصویر</span></div><div><b>ورزشکار سمت راست</b><span id="rightPose">در انتظار تصویر</span></div></div>
   <div class="panel inner"><h3>رویدادهای تشخیص‌داده‌شده</h3><div id="visionEvents" class="log">هنوز حرکتی شناسایی نشده است.</div></div>
  </div>
- <div class="panel"><h2>تأیید داور</h2><p class="muted">اگر حرکت تشخیص‌داده‌شده واقعاً امتیاز معتبر بود، دکمه مربوط را بزنید. تشخیص تصویری به‌تنهایی امتیاز مسابقه را تغییر نمی‌دهد.</p><div class="controls">
-  <div class="controlteam red"><h3>تأیید برای قرمز</h3><div class="action"><button onclick="addPoint('red','body')">هوگو +۲</button><button onclick="addPoint('red','head')">سر +۳</button><button onclick="addPoint('red','spinBody')">چرخشی هوگو +۴</button><button onclick="addPoint('red','spinHead')">چرخشی سر +۶</button><button class="warn" onclick="foul('red','خطای تأییدشده با تصویر')">ثبت خطا</button></div></div>
-  <div class="controlteam blue"><h3>تأیید برای آبی</h3><div class="action"><button onclick="addPoint('blue','body')">هوگو +۲</button><button onclick="addPoint('blue','head')">سر +۳</button><button onclick="addPoint('blue','spinBody')">چرخشی هوگو +۴</button><button onclick="addPoint('blue','spinHead')">چرخشی سر +۶</button><button class="warn" onclick="foul('blue','خطای تأییدشده با تصویر')">ثبت خطا</button></div></div>
- </div></div>
+ <div class="panel"><h2>ثبت خودکار امتیاز و بازبینی</h2><p class="muted">هر حرکت تشخیص‌داده‌شده به‌صورت خودکار برای ورزشکار مربوط امتیاز تمرینی می‌گیرد. برای اصلاح تشخیص اشتباه، «بازگردانی آخرین ثبت» را بزنید. خطاهای قانونی مسابقه فقط وقتی قابل ثبت خودکارند که دوربین نشانه قابل‌اعتماد و کافی داشته باشد؛ تشخیص صرفِ حرکت، خطای قانونی را ثابت نمی‌کند.</p><div class="row"><button class="btn light" type="button" onclick="undo()">بازگردانی آخرین ثبت</button><button class="btn secondary" type="button" onclick="show('history')">گزارش کامل رویدادها</button></div></div>
 </section>
 <section id="page-online" class="hidden">
  <div class="panel"><h2>اتصال زنده دو گوشی</h2><p class="muted">گوشی داور یک اتاق مسابقه روی سرور مسابقات KOUROSH می‌سازد و گوشی دوم با کد مسابقه به همان اتاق متصل می‌شود. وضعیت مسابقه در پایگاه داده ذخیره و بین گوشی‌ها همگام می‌شود.</p>
@@ -501,18 +498,16 @@ function runFrame(){
      const target=$('targetMode').value==='bag'?'تمرین با کیسه‌بوکس':'ضربه در هوا';
      const scoreType=strike.kind==='punch'?'punch':(strike.height==='head'?'head':'body');
      const pointValue=points[scoreType];
-     if($('judgeMode').value==='auto'){
-      if(S.resting){
-       vLog('حرکت '+strike.description+' برای '+teamFa+' تشخیص داده شد؛ در زمان استراحت امتیاز ثبت نمی‌شود.');
-      }else{
-       window.krooshAddPoint(team,scoreType);
-       vLog('ثبت تخمینی '+target+': '+strike.description+' برای '+teamFa+'، '+pointValue+' امتیاز.');
-       $('visionState').textContent='ضربه تشخیص داده شد: '+teamFa+' — '+strike.description+' — '+pointValue+' امتیاز';
-      }
+     if(S.resting){
+      vLog('حرکت '+strike.description+' برای '+teamFa+' تشخیص داده شد؛ در زمان استراحت امتیاز ثبت نمی‌شود.');
+      $('visionState').textContent='حرکت تشخیص داده شد؛ زمان استراحت است و امتیازی ثبت نشد.';
+      announce('حرکت تشخیص داده شد؛ زمان استراحت');
      }else{
-      vLog('حرکت احتمالی '+target+': '+strike.description+' برای '+teamFa+'؛ تأیید داور لازم است.');
+      window.krooshAddPoint(team,scoreType);
+      vLog('امتیاز خودکار تمرینی '+target+': '+strike.description+' برای '+teamFa+'، '+pointValue+' امتیاز ثبت شد.');
+      $('visionState').textContent='امتیاز خودکار ثبت شد: '+teamFa+' — '+strike.description+' — '+pointValue+' امتیاز';
+      announce('امتیاز خودکار '+teamFa+'؛ '+pointValue+' امتیاز');
      }
-     announce('ضربه احتمالی '+teamFa+'؛ '+pointValue+' امتیاز تخمینی');
     }
    });
   }catch(e){
@@ -540,7 +535,7 @@ function peerStatus(t){$('peerStatus').textContent='وضعیت: '+t;}
 $('judgeMode').addEventListener('change',()=>{
  $('judgeModeNote').textContent=$('judgeMode').value==='assist'
  ?'حالت کمک‌داور: هوش مصنوعی حرکت مشکوک را پیدا می‌کند؛ ثبت امتیاز یا خطا با تأیید داور است.'
- :'در حالت خودکار، الگوی ضربه واضح با تحلیل چند فریم امتیاز تخمینی می‌گیرد. تصویر به‌تنهایی برخورد واقعی به هوگو را ثابت نمی‌کند؛ این حالت برای آزمون و تمرین است.';
+  :'در نسخه 1.1.0 امتیاز تمرینیِ حرکت تشخیص‌داده‌شده مستقیماً ثبت می‌شود؛ تأیید داور لازم نیست. این امتیاز تمرینی، امتیاز رسمیِ برخورد الکترونیکی نیست.';
 });
 const ROOM_API='https://zooming-friendship-production-c69049e5.up.railway.app/api/taekwondo/rooms';
 let roomCode='',roomToken='',roomRole='none',pollHandle=null,lastSentState='',syncInFlight=false,lastRemoteUpdate='';
