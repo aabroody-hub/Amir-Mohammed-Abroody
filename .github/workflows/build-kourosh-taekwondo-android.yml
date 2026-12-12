@@ -51,7 +51,7 @@ jobs:
         run: |
           npx cap add android
           sed -i 's/versionCode 1/versionCode 5/' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.4.0"/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.5.0"/' android/app/build.gradle
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx capacitor-assets generate --android
           npx cap sync android
@@ -68,7 +68,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: KOUROSH-TAEKWONDO-1.4.0-DEBUG-APK
+          name: KOUROSH-TAEKWONDO-1.5.0-DEBUG-APK
           path: android-app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
