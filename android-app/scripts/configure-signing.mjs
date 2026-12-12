@@ -23,7 +23,10 @@ if (!gradle.includes('signingConfigs')) {
   if (!gradle.includes('buildTypes {')) throw new Error('Could not locate buildTypes block.');
   gradle = gradle.replace('buildTypes {', signing + String.fromCharCode(10) + '    buildTypes {');
 }
-if (!gradle.includes('release {')) throw new Error('Could not locate release build type.');
-gradle = gradle.replace('release {', 'release {' + String.fromCharCode(10) + '            signingConfig signingConfigs.release');
+const buildTypesAt = gradle.indexOf('buildTypes {');
+const releaseAt = gradle.indexOf('release {', buildTypesAt);
+if (buildTypesAt < 0 || releaseAt < 0) throw new Error('Could not locate release build type.');
+const insertAt = releaseAt + 'release {'.length;
+gradle = gradle.slice(0, insertAt) + String.fromCharCode(10) + '            signingConfig signingConfigs.release' + gradle.slice(insertAt);
 fs.writeFileSync(gradlePath, gradle);
 console.log('Persistent KOUROSH release signing configured.');
