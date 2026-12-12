@@ -590,23 +590,30 @@ function runFrame(){
     // Count only a deliberate extended kick, never an arm swing or a generic body movement.
     for(const leg of pose.legs){
      const old=prev?.ankles?.[leg.side];
-     const lift=old&&dt<280?(old.y-leg.ankle.y):0;
-     const travel=old&&dt<280?Math.hypot(leg.ankle.x-old.x,leg.ankle.y-old.y):0;
-     const extension=old&&dt<280?leg.angle-old.angle:0;
-     const deliberateKick=leg.angle>145&&leg.ankle.y<leg.hip.y-.035&&lift>.012&&travel>.035&&extension>18;
-     if(!deliberateKick)continue;
+     const lift=old&&dt<420?(old.y-leg.ankle.y):0;
+     const travel=old&&dt<420?Math.hypot(leg.ankle.x-old.x,leg.ankle.y-old.y):0;
+     const extension=old&&dt<420?leg.angle-old.angle:0;
      if($('targetMode').value==='bag'){
       if(!bagTarget)continue;
-      const inside=leg.ankle.x>=bagTarget.x&&leg.ankle.x<=bagTarget.x+bagTarget.w&&leg.ankle.y>=bagTarget.y&&leg.ankle.y<=bagTarget.y+bagTarget.h;
-      const oldInside=old&&old.x>=bagTarget.x&&old.x<=bagTarget.x+bagTarget.w&&old.y>=bagTarget.y&&old.y<=bagTarget.y+bagTarget.h;
-      // A kick candidate must cross into the calibrated rectangle while moving toward it.
-      if(inside&&!oldInside){
+      // Bag training uses a wider, more tolerant contact zone: the ankle landmark
+      // often stops just outside the bag even when the foot itself touches it.
+      const relaxedKick=leg.angle>132&&leg.ankle.y<leg.hip.y-.005&&lift>.001&&travel>.008&&extension>3;
+      if(!relaxedKick)continue;
+      const marginX=Math.max(.035,bagTarget.w*.12),marginY=Math.max(.025,bagTarget.h*.06);
+      const near=(p)=>!!p&&p.x>=bagTarget.x-marginX&&p.x<=bagTarget.x+bagTarget.w+marginX&&p.y>=bagTarget.y-marginY&&p.y<=bagTarget.y+bagTarget.h+marginY;
+      const inside=near(leg.ankle);
+      const oldInside=old&&near(old);
+      const cx=bagTarget.x+bagTarget.w/2,cy=bagTarget.y+bagTarget.h/2;
+      const movingToward=old?Math.hypot(leg.ankle.x-cx,leg.ankle.y-cy)<=Math.hypot(old.x-cx,old.y-cy)+.012:true;
+      if(inside&&movingToward){
        const headBoundary=bagTarget.y+bagTarget.h*.15;
        const hitHead=leg.ankle.y<=headBoundary;
        strike={kind:'kick',height:hitHead?'head':'body',description:hitHead?'ضربه تخمینی به بخش سر کیسه (۱۵٪)':'ضربه تخمینی به بخش تنه کیسه (۸۵٪)'};
        break;
       }
      }else{
+      const deliberateKick=leg.angle>145&&leg.ankle.y<leg.hip.y-.035&&lift>.012&&travel>.035&&extension>18;
+      if(!deliberateKick)continue;
       strike={kind:'kick',height:leg.ankle.y<pose.shouldersY-.08?'head':'body',description:'ضربه پا در هوا'};
       break;
      }
