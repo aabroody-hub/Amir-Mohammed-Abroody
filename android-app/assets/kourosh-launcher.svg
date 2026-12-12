@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#15964b"/><stop offset="1" stop-color="#075b35"/></linearGradient>
+ <linearGradient id="r" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff394b"/><stop offset="1" stop-color="#a90020"/></linearGradient>
+ <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#58b8ff"/><stop offset="1" stop-color="#0754bf"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="13"/></filter>
+</defs>
+<rect width="1024" height="1024" rx="210" fill="url(#g)"/>
+<circle cx="512" cy="512" r="430" fill="none" stroke="#003d28" stroke-width="24" opacity=".35"/>
+<!-- red championship crescent on the right -->
+<path d="M650 115 A410 410 0 1 1 650 909 A335 335 0 1 0 650 115Z" fill="url(#r)" stroke="#ff6672" stroke-width="12"/>
+<path d="M744 205 A335 335 0 0 1 744 819" fill="none" stroke="#ffd0d3" stroke-width="8" opacity=".6"/>
+<text font-family="Arial,sans-serif" font-size="46" font-weight="900" letter-spacing="3" fill="#fff"><textPath href="#arc" startOffset="50%" text-anchor="middle">KOUROSH CHAMPIONSHIP</textPath></text>
+<defs><path id="arc" d="M 775 195 A 355 355 0 0 1 775 829"/></defs>
+<!-- Olympic-style rings arranged on upper-left crescent -->
+<g fill="none" stroke-width="17">
+ <circle cx="290" cy="190" r="45" stroke="#fff"/><circle cx="390" cy="190" r="45" stroke="#f4cf42"/><circle cx="490" cy="190" r="45" stroke="#fff"/>
+ <circle cx="340" cy="260" r="45" stroke="#fff"/><circle cx="440" cy="260" r="45" stroke="#e83c4b"/>
+</g>
+<!-- blue M in the center -->
+<path d="M340 420 L340 665 L415 665 L415 535 L510 635 L605 535 L605 665 L680 665 L680 420 L610 420 L510 525 L410 420Z" fill="#001e42" opacity=".28" transform="translate(0 13)"/>
+<path d="M340 405 L340 650 L415 650 L415 520 L510 620 L605 520 L605 650 L680 650 L680 405 L610 405 L510 510 L410 405Z" fill="url(#b)" stroke="#bfe7ff" stroke-width="10" stroke-linejoin="round"/>
+<!-- faceless white taekwondo athlete performing a high yop-chagi -->
+<g fill="#fff" stroke="#dff7ff" stroke-width="9" stroke-linejoin="round" stroke-linecap="round">
+ <path d="M230 465 Q258 425 300 440 L340 480 L316 530 L270 520 L238 500Z"/>
+ <path d="M268 490 L210 540 L165 515 L140 552 L210 585 L295 535Z"/>
+ <path d="M295 465 L350 410 L395 425 L352 495 L315 525Z"/>
+ <path d="M330 490 L395 520 L445 495 L460 525 L400 565 L310 535Z"/>
+ <path d="M285 530 L350 590 L330 665 L275 665 L250 610Z"/>
+ <path d="M330 610 L385 645 L425 690 L395 720 L330 680 L290 645Z"/>
+ <path d="M320 520 L385 485 L435 430 L480 440 L430 520 L365 565Z"/>
+ <path d="M410 470 L505 420 L590 418 L620 450 L515 475 L445 510Z"/>
+ <path d="M270 430 Q300 370 345 400 L375 445 L340 485 L290 475Z"/>
+</g>
+<!-- head deliberately featureless -->
+<circle cx="316" cy="380" r="56" fill="#fff" stroke="#dff7ff" stroke-width="10"/>
+</svg>
