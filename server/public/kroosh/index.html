@@ -270,7 +270,10 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
 const $=id=>document.getElementById(id);
 let mediaStream=null, poseLandmarker=null, detectLoop=false, lastKick={left:0,right:0}, lastEventAt=0;
 let peer=null, peerConn=null, peerRole='none', visionReady=false;
-const VISION_CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const VISION_CDNS=[
+ 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',
+ 'https://unpkg.com/@mediapipe/tasks-vision@0.10.14'
+];
 function vLog(message){
  const box=$('visionEvents'); const row=document.createElement('div');
  row.textContent=new Date().toLocaleTimeString('fa-IR')+' — '+message;
@@ -346,9 +349,21 @@ function stopCamera(){
 
 async function loadPose(){
  if(poseLandmarker)return poseLandmarker;
- $('visionState').textContent='در حال دریافت مدل تشخیص اسکلت بدن؛ برای بار اول اینترنت لازم است...';
- const vision=await import(VISION_CDN+'/vision_bundle.mjs');
- const files=await vision.FilesetResolver.forVisionTasks(VISION_CDN+'/wasm');
+ $('visionState').textContent='در حال بارگذاری موتور تشخیص اسکلت بدن؛ در صورت اختلال، سرور جایگزین امتحان می‌شود...';
+ let vision=null,files=null,activeVisionCdn='';
+ const cdnErrors=[];
+ for(const cdn of VISION_CDNS){
+  try{
+   vision=await import(cdn+'/vision_bundle.mjs');
+   files=await vision.FilesetResolver.forVisionTasks(cdn+'/wasm');
+   activeVisionCdn=cdn;
+   break;
+  }catch(error){
+   cdnErrors.push(cdn+': '+(error.message||String(error)));
+   vision=null;files=null;
+  }
+ }
+ if(!vision||!files)throw new Error('کتابخانهٔ تشخیص اسکلت از هیچ‌یک از سرورها بارگذاری نشد. اتصال اینترنت، VPN یا فیلترشکن را بررسی کنید. '+cdnErrors.join(' | '));
  const common={
   runningMode:'VIDEO',numPoses:$('visionMode').value==='solo'?1:2,
   minPoseDetectionConfidence:.35,minPosePresenceConfidence:.35,minTrackingConfidence:.35
@@ -373,7 +388,7 @@ async function loadPose(){
  }
  if(!poseLandmarker)throw new Error('مدل‌های تشخیص بدن بارگذاری نشدند: '+loadErrors.join(' | '));
  visionReady=true;
- $('visionState').textContent='مدل اسکلت بدن آماده است — پردازشگر '+selectedDelegate;
+ $('visionState').textContent='مدل اسکلت بدن آماده است — پردازشگر '+selectedDelegate+' — منبع '+(activeVisionCdn.includes('unpkg')?'جایگزین':'اصلی');
  return poseLandmarker;
 }
 
