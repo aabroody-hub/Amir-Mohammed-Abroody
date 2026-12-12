@@ -1,5 +1,5 @@
 name: Build KOUROSH TAEKWONDO APK
-# Rebuild 1.5.7 with dual bundled pose models, resilient MediaPipe loading, and championship UI
+# Build 1.5.8 with SIMD and non-SIMD MediaPipe runtime fallback
 # Trigger APK rebuild after correcting PoseLandmarker initialization.
 # Include improved kick tracking and separate per-athlete event timing.
 # Build offline landscape scoring, persistent reports and enhanced pose skeleton view.
@@ -57,14 +57,17 @@ jobs:
           test -s www/vendor/mediapipe/vision_bundle.mjs
           test -s www/models/pose_landmarker_lite.task
           test -s www/models/pose_landmarker_full.task
-          test -s www/vendor/mediapipe/wasm/vision_wasm_internal.wasm || find www/vendor/mediapipe/wasm -name '*.wasm' -type f -print -quit | grep -q .
+          test -s www/vendor/mediapipe/wasm/vision_wasm_internal.js
+          test -s www/vendor/mediapipe/wasm/vision_wasm_internal.wasm
+          test -s www/vendor/mediapipe/wasm/vision_wasm_nosimd_internal.js
+          test -s www/vendor/mediapipe/wasm/vision_wasm_nosimd_internal.wasm
           node scripts/generate-icons.mjs
 
       - name: Install Capacitor Android project
         run: |
           npx cap add android
-          sed -i 's/versionCode 1/versionCode 10/' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.5.7"/' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 11/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.5.8"/' android/app/build.gradle
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx capacitor-assets generate --android
           npx cap sync android
@@ -86,7 +89,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: KOUROSH-TAEKWONDO-1.5.7-DEBUG-APK
+          name: KOUROSH-TAEKWONDO-1.5.8-DEBUG-APK
           path: android-app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
