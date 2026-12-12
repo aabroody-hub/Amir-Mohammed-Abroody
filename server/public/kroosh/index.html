@@ -42,7 +42,7 @@ input,select{width:100%;padding:11px;border:1px solid #ccc;border-radius:9px;fon
 footer{text-align:center;padding:22px;color:#777;font-size:11px}.page-credit{margin:18px 0 4px;padding:12px 8px;border-top:1px solid #deded9;text-align:center;color:#555;font-size:11px;line-height:1.9}.page-credit b{color:#20232a}.page-credit span{display:block}
 @media(max-width:560px){main{padding:9px}.panel{padding:10px}.team{padding:11px 5px}.teamname{font-size:17px}.controls{gap:7px}.action button{font-size:11px;padding:10px 3px}}
 
-.cameraBox{position:relative;background:#111;border-radius:14px;overflow:hidden;min-height:210px;margin:12px 0;aspect-ratio:16/9}
+.cameraBox{position:relative;background:#111;border-radius:14px;overflow:hidden;min-height:210px;margin:12px 0;aspect-ratio:16/9;touch-action:none;user-select:none;-webkit-user-select:none}
 .cameraBox video,.cameraBox canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.cameraBox video{display:block;background:#111;z-index:1}.cameraBox canvas{z-index:2}
 .cameraBox canvas{pointer-events:none}
 .visionState{padding:10px;border-radius:10px;background:#f0f0ed;margin:10px 0;font-size:13px;font-weight:700}
@@ -423,6 +423,10 @@ function drawPose(result,w,h){
  const c=$('poseCanvas'),ctx=c.getContext('2d');
  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
  ctx.clearRect(0,0,w,h);
+ if(bagPreview){
+  const px=bagPreview.x*w,py=bagPreview.y*h,pw=bagPreview.w*w,ph=bagPreview.h*h;
+  ctx.save();ctx.strokeStyle='#35b8ff';ctx.lineWidth=Math.max(3,Math.min(w,h)*.009);ctx.setLineDash([7,5]);ctx.strokeRect(px,py,pw,ph);ctx.restore();
+ }
  if(bagTarget){
   const bx=bagTarget.x*w,by=bagTarget.y*h,bw=bagTarget.w*w,bh=bagTarget.h*h,split=by+bh*.15;
   ctx.save();ctx.strokeStyle='#ffd54a';ctx.lineWidth=Math.max(3,Math.min(w,h)*.008);
@@ -474,31 +478,38 @@ function bagImagePoint(event){
  return x<0||x>1||y<0||y>1?null:{x,y};
 }
 $('calibrateBag').onclick=()=>{
+ if(!$('cameraVideo').videoWidth){$('visionState').textContent='ابتدا دوربین را فعال کنید و صبر کنید تصویر ظاهر شود.';return;}
  bagCalibrationMode=true;bagDragStart=null;bagPreview=null;
- $('visionState').textContent='گوشهٔ بالا-چپ کیسه را لمس کنید و انگشت را تا گوشهٔ پایین-راست بکشید.';
- $('bagHelp').textContent='با کشیدن انگشت یک کادر دور کیسه رسم کنید. ۱۵٪ بالای کادر سر و ۸۵٪ پایین آن تنه در نظر گرفته می‌شود.';
+ $('visionState').textContent='حالت رسم کادر فعال است: انگشت را روی گوشهٔ بالای کیسه بگذارید و تا گوشهٔ پایین آن بکشید.';
+ $('bagHelp').textContent='حالت رسم فعال است. انگشت را نگه دارید و دور کیسه بکشید؛ هنگام حرکت باید کادر آبیِ پیش‌نمایش دیده شود.';
 };
 $('cameraBox').addEventListener('pointerdown',event=>{
  if(!bagCalibrationMode)return;
- const p=bagImagePoint(event);if(!p)return;
+ const p=bagImagePoint(event);if(!p){$('visionState').textContent='روی تصویر زندهٔ دوربین بکشید، نه نوارهای سیاه اطراف تصویر.';return;}
  bagDragStart=p;bagPreview={x:p.x,y:p.y,w:0,h:0};
+ try{$('cameraBox').setPointerCapture(event.pointerId);}catch(_){}
  event.preventDefault();
 });
 $('cameraBox').addEventListener('pointermove',event=>{
  if(!bagCalibrationMode||!bagDragStart)return;
  const p=bagImagePoint(event);if(!p)return;
  bagPreview={x:Math.min(bagDragStart.x,p.x),y:Math.min(bagDragStart.y,p.y),w:Math.abs(p.x-bagDragStart.x),h:Math.abs(p.y-bagDragStart.y)};
+ event.preventDefault();
 });
-$('cameraBox').addEventListener('pointerup',event=>{
+function finishBagDraw(event){
  if(!bagCalibrationMode||!bagDragStart)return;
- const p=bagImagePoint(event);if(!p)return;
+ const p=bagImagePoint(event)||bagPreview&&{x:bagPreview.x+bagPreview.w,y:bagPreview.y+bagPreview.h};
+ if(!p)return;
  const box={x:Math.min(bagDragStart.x,p.x),y:Math.min(bagDragStart.y,p.y),w:Math.abs(p.x-bagDragStart.x),h:Math.abs(p.y-bagDragStart.y)};
  bagDragStart=null;bagPreview=null;
- if(box.w<.04||box.h<.08){$('visionState').textContent='کادر خیلی کوچک است؛ دوباره دور کیسه را بکشید.';return;}
+ if(box.w<.04||box.h<.08){$('visionState').textContent='کادر خیلی کوچک است؛ دوباره از گوشهٔ بالا تا پایین کیسه بکشید.';return;}
  bagTarget=box;bagCalibrationMode=false;
- $('visionState').textContent='کادر کیسه تنظیم شد: ۱۵٪ سر و ۸۵٪ تنه. برای تأیید برخورد، پیشنهاد داور نمایش داده می‌شود.';
- $('bagHelp').textContent='کادر زرد را بررسی کنید. اگر درست نیست، دوباره «تعیین محل کیسه‌بوکس» را بزنید و کادر را رسم کنید.';
-});
+ $('visionState').textContent='کادر کیسه تنظیم شد. ۱۵٪ بالا سر و ۸۵٪ پایین تنه است.';
+ $('bagHelp').textContent='کادر زرد باید تمام بدنهٔ کیسه را پوشانده باشد. برای اصلاح، دوباره دکمهٔ تعیین محل کیسه‌بوکس را بزنید.';
+}
+$('cameraBox').addEventListener('pointerup',finishBagDraw);
+$('cameraBox').addEventListener('pointercancel',event=>{if(bagDragStart)finishBagDraw(event);});
+
 
 let pendingVisionPoint=null;
 function queueVisionApproval(team,type,description,target){
