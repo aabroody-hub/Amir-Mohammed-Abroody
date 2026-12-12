@@ -452,7 +452,11 @@ async function loadPose(){
  for(const candidate of candidates){
   try{
    $('visionState').textContent='در حال دریافت '+candidate.name+'...';
-   const response=await fetch(candidate.url,{cache:'no-store'});
+   const controller=new AbortController();
+   const timeoutId=setTimeout(()=>controller.abort(),22000);
+   let response;
+   try{response=await fetch(candidate.url,{cache:'force-cache',signal:controller.signal});}
+   finally{clearTimeout(timeoutId);}
    if(!response.ok)throw new Error('HTTP '+response.status+' هنگام دریافت مدل');
    const bytes=new Uint8Array(await response.arrayBuffer());
    if(bytes.byteLength<1000000)throw new Error('فایل مدل ناقص است ('+bytes.byteLength+' بایت)');
@@ -467,10 +471,12 @@ async function loadPose(){
    $('visionState').textContent='تشخیص اسکلت آماده است — '+candidate.name+' — '+(activeVisionCdn==='local'?'کتابخانه داخلی':'کتابخانه جایگزین');
    return poseLandmarker;
   }catch(error){
-   loadErrors.push(candidate.name+': '+(error?.message||String(error)));
+   const detail=error?.name==='AbortError'?'مهلت بارگذاری ۲۲ ثانیه‌ای تمام شد':(error?.message||String(error));
+   loadErrors.push(candidate.name+': '+detail);
+   $('visionState').textContent='بارگذاری '+candidate.name+' ناموفق بود؛ تلاش برای گزینه بعدی…';
   }
  }
- throw new Error('بارگذاری مدل تشخیص بدن ناموفق بود. جزئیات: '+loadErrors.join(' || '));
+ throw new Error('مدل اسکلت بارگیری نشد. فایل داخلی یا اینترنت در دسترس نیست. '+loadErrors.join(' || '));
 }
 
 function angle(a,b,c){
@@ -555,7 +561,7 @@ async function startDetection(){
  lastInferenceAt=0;
  if(roomRole==='viewer'){$('visionState').textContent='دوربین فقط روی گوشی میزبان فعال می‌شود.';return;}if(!mediaStream){await startCamera();if(!mediaStream)return;}
  try{await loadPose();detectLoop=true;previousBodies={left:null,right:null};stableSkeletons=[];stableSkeletonAt=[];lastStrike={left:0,right:0};$('visionState').textContent='مدل آماده است؛ تمام بدن را داخل کادر نگه دارید.';runFrame();}
- catch(e){$('visionState').textContent='مدل اسکلت بدن بارگذاری نشد: '+e.message+'؛ اینترنت را بررسی کنید و دوباره بزنید.';}
+ catch(e){detectLoop=false;$('visionState').textContent='بارگذاری مدل متوقف شد: '+e.message+' — اتصال اینترنت و فضای ذخیره‌سازی را بررسی کنید؛ سپس دوباره «شروع تشخیص حرکت» را بزنید.';}
 }
 
 let previousBodies={left:null,right:null},lastStrike={left:0,right:0};
