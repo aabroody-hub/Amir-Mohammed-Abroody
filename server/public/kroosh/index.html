@@ -510,12 +510,22 @@ async function loadPose(){
    if(!response.ok)throw new Error('HTTP '+response.status+' هنگام دریافت مدل');
    const bytes=new Uint8Array(await response.arrayBuffer());
    if(bytes.byteLength<1000000)throw new Error('فایل مدل ناقص است ('+bytes.byteLength+' بایت)');
+   // MediaPipe may transfer/detach the supplied ArrayBuffer during initialization.
+   // Give GPU and CPU separate copies so a failed GPU attempt cannot poison CPU fallback.
+   const describeVisionError=(error)=>{
+    if(error instanceof Error)return error.name+': '+error.message+(error.stack?' | '+error.stack.split('\\n').slice(0,3).join(' <- '):'');
+    if(error&&typeof error==='object'){
+     const details={name:error.name||'',message:error.message||'',type:error.type||'',target:error.target?.src||error.target?.url||error.target?.constructor?.name||'',error:error.error?.message||error.error||''};
+     return Object.entries(details).filter(([,v])=>v!==''&&v!==undefined).map(([k,v])=>k+'='+String(v)).join(', ')||Object.prototype.toString.call(error);
+    }
+    return String(error);
+   };
    try{
-    poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetBuffer:bytes,delegate:'GPU'}});
+    poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetBuffer:new Uint8Array(bytes),delegate:'GPU'}});
    }catch(gpu){
     try{
-     poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetBuffer:bytes,delegate:'CPU'}});
-    }catch(cpu){throw new Error('GPU: '+(gpu?.message||gpu)+' | CPU: '+(cpu?.message||cpu));}
+     poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetBuffer:new Uint8Array(bytes),delegate:'CPU'}});
+    }catch(cpu){throw new Error('GPU: '+describeVisionError(gpu)+' | CPU: '+describeVisionError(cpu));}
    }
    visionReady=true;
    $('visionState').textContent='تشخیص اسکلت آماده است — '+candidate.name+' — '+(activeVisionCdn==='local'?'کتابخانه داخلی':'کتابخانه جایگزین');
