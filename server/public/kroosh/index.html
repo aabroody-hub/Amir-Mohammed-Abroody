@@ -93,7 +93,8 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
 <section id="page-vision" class="hidden">
  <div class="panel">
   <h2>موتور داوری تصویری KOUROSH</h2>
-  <p class="muted">این گوشی باید میزبان باشد. مدل MediaPipe نقاط مفصل‌های بدن را در هر فریم پیدا می‌کند و حرکت پا را در چند فریم دنبال می‌کند. در حالت خودکار، ضربه واضح امتیاز تخمینی می‌گیرد؛ تماس واقعی و قدرت برخورد از تصویر تنها قابل اثبات نیست.</p>
+  <p class="muted">حالت تمرین انفرادی یا دونفره را انتخاب کنید. دوربین بدن و مفصل‌ها را ردیابی می‌کند و ضربه پا یا مشت به هوا و تمرین با کیسه را به‌صورت تخمینی ثبت می‌کند. این تشخیص جای حسگر برخورد رسمی را نمی‌گیرد.</p>
+  <div class="row"><label>حالت تمرین<select id="visionMode"><option value="solo">انفرادی — یک ورزشکار</option><option value="duo">دونفره — دو ورزشکار</option></select></label><label>نوع تمرین<select id="targetMode"><option value="air">ضربه در هوا</option><option value="bag">تمرین با کیسه‌بوکس</option></select></label></div>
   <div class="row"><button class="btn primary" id="cameraStart">فعال‌سازی دوربین</button><button class="btn light" id="cameraFlip">تغییر دوربین</button><button class="btn light" id="cameraStop">خاموش‌کردن دوربین</button></div>
   <div class="cameraBox"><video id="cameraVideo" autoplay playsinline muted></video><canvas id="poseCanvas"></canvas></div>
   <div class="row"><div><label>جهت ورزشکار قرمز<select id="redSide"><option value="left">سمت چپ تصویر</option><option value="right">سمت راست تصویر</option></select></label></div><div><label>جهت ورزشکار آبی<select id="blueSide"><option value="right">سمت راست تصویر</option><option value="left">سمت چپ تصویر</option></select></label></div></div>
@@ -256,18 +257,26 @@ async function loadPose(){
  const vision=await import(VISION_CDN+'/vision_bundle.mjs');
  const files=await vision.FilesetResolver.forVisionTasks(VISION_CDN+'/wasm');
  const common={
-  runningMode:'VIDEO',numPoses:2,
-  minPoseDetectionConfidence:.55,minPosePresenceConfidence:.55,minTrackingConfidence:.55
+  runningMode:'VIDEO',numPoses:$('visionMode').value==='solo'?1:2,
+  minPoseDetectionConfidence:.35,minPosePresenceConfidence:.35,minTrackingConfidence:.35
  };
- const model='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
- let gpuError=null;
- try{
-  poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetPath:model,delegate:'GPU'}});
- }catch(e){
-  gpuError=e;
-  $('visionState').textContent='شتاب‌دهنده گرافیکی در دسترس نیست؛ مدل با پردازنده گوشی بارگذاری می‌شود...';
-  poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetPath:model,delegate:'CPU'}});
+ const models=[
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+ ];
+ let loadErrors=[];
+ for(const model of models){
+  try{
+   poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetPath:model,delegate:'GPU'}});
+   break;
+  }catch(gpu){
+   try{
+    poseLandmarker=await vision.PoseLandmarker.createFromOptions(files,{...common,baseOptions:{modelAssetPath:model,delegate:'CPU'}});
+    break;
+   }catch(cpu){loadErrors.push((gpu.message||'GPU')+' / '+(cpu.message||'CPU'));}
+  }
  }
+ if(!poseLandmarker)throw new Error('مدل‌های تشخیص بدن بارگذاری نشدند: '+loadErrors.join(' | '));
  visionReady=true;
  $('visionState').textContent='مدل اسکلت بدن آماده است — '+(gpuError?'حالت سازگار CPU':'حالت GPU');
  return poseLandmarker;
@@ -284,21 +293,19 @@ function classifyPose(lm){
  const center=(lm[23].x+lm[24].x)/2;
  const leftAngle=angle(lm[23],lm[25],lm[27]);
  const rightAngle=angle(lm[24],lm[26],lm[28]);
- const ankles=[
-  {p:lm[27],angle:leftAngle,hip:lm[23],knee:lm[25]},
-  {p:lm[28],angle:rightAngle,hip:lm[24],knee:lm[26]}
- ];
+ const legs=[
+  {side:'left',ankle:lm[27],angle:leftAngle,hip:lm[23],knee:lm[25]},
+  {side:'right',ankle:lm[28],angle:rightAngle,hip:lm[24],knee:lm[26]}
+ ].filter(x=>landmarkVisible(x.ankle)&&landmarkVisible(x.knee)&&landmarkVisible(x.hip));
  const shouldersY=(lm[11].y+lm[12].y)/2;
- let candidate=null;
- for(const leg of ankles){
-  if(!landmarkVisible(leg.p)||!landmarkVisible(leg.knee)||!landmarkVisible(leg.hip))continue;
-  const extended=leg.angle>150;
-  const raised=leg.p.y<leg.hip.y-.02;
-  if(extended&&raised&&(!candidate||leg.p.y<candidate.p.y))candidate=leg;
- }
- return {center,candidate,headHeight:candidate?candidate.p.y<shouldersY-.08:false};
+ const activeLeg=legs.filter(x=>x.angle>125&&x.ankle.y<x.hip.y-.015)
+  .sort((a,b)=>a.ankle.y-b.ankle.y)[0]||null;
+ const arms=[
+  {side:'left',wrist:lm[15],elbow:lm[13],shoulder:lm[11]},
+  {side:'right',wrist:lm[16],elbow:lm[14],shoulder:lm[12]}
+ ].filter(x=>landmarkVisible(x.wrist)&&landmarkVisible(x.elbow)&&landmarkVisible(x.shoulder));
+ return {center,legs,activeLeg,arms,headHeight:activeLeg?activeLeg.ankle.y<shouldersY-.08:false};
 }
-
 function drawPose(result,w,h){
  const c=$('poseCanvas'),ctx=c.getContext('2d');c.width=w;c.height=h;ctx.clearRect(0,0,w,h);
  for(const pose of result.landmarks||[]){
@@ -314,7 +321,7 @@ async function startDetection(){
  catch(e){$('visionState').textContent='مدل اسکلت بدن بارگذاری نشد: '+e.message+'؛ اینترنت را بررسی کنید و دوباره بزنید.';}
 }
 
-let previousFeet={left:null,right:null};
+let previousBodies={left:null,right:null},lastStrike={left:0,right:0};
 function runFrame(){
  if(!detectLoop)return;
  const video=$('cameraVideo');
@@ -323,37 +330,68 @@ function runFrame(){
    const result=poseLandmarker.detectForVideo(video,performance.now());
    drawPose(result,video.videoWidth,video.videoHeight);
    const poses=(result.landmarks||[]).map(classifyPose).sort((a,b)=>a.center-b.center);
-   $('leftPose').textContent=poses[0]?(poses[0].candidate?'پا بالا و زانو باز؛ الگوی ضربه':'اسکلت شناسایی شد؛ حرکت ضربه تأیید نشد'):'ورزشکار سمت چپ پیدا نشد';
-   $('rightPose').textContent=poses[1]?(poses[1].candidate?'پا بالا و زانو باز؛ الگوی ضربه':'اسکلت شناسایی شد؛ حرکت ضربه تأیید نشد'):'ورزشکار سمت راست پیدا نشد';
-   const now=Date.now();
-   poses.forEach((p,i)=>{
-    const side=i===0?'left':'right';
-    const current=p.candidate?.p||null;
-    const prev=previousFeet[side];
-    const upward=current&&prev?prev.y-current.y:0;
-    const elapsed=current&&prev?now-prev.t:0;
-    const fastLift=upward>.018&&elapsed<450;
-    previousFeet[side]=current?{y:current.y,t:now}:null;
-    if(current&&fastLift&&now-lastKick[side]>1400&&now-lastEventAt>450){
-     lastKick[side]=now;lastEventAt=now;
-     const team=($(i===0?'redSide':'blueSide').value==='left'?'red':'blue');
+   const solo=$('visionMode').value==='solo';
+   $('leftPose').textContent=solo
+    ?(poses[0]?'ورزشکار شناسایی شد — ردیابی فعال':'بدن شناسایی نشد؛ تمام بدن را داخل کادر بیاورید')
+    :(poses[0]?'ورزشکار سمت چپ شناسایی شد':'ورزشکار سمت چپ پیدا نشد');
+   $('rightPose').textContent=solo?'حالت انفرادی — امتیاز برای ورزشکار قرمز'
+    :(poses[1]?'ورزشکار سمت راست شناسایی شد':'ورزشکار سمت راست پیدا نشد');
+   const now=performance.now();
+   const slots=solo?[{pose:poses[0],slot:'left',team:'red'}]:[
+    {pose:poses[0],slot:'left',team:($('redSide').value==='left'?'red':'blue')},
+    {pose:poses[1],slot:'right',team:($('redSide').value==='right'?'red':'blue')}
+   ];
+   slots.forEach(({pose,slot,team})=>{
+    if(!pose){previousBodies[slot]=null;return;}
+    const prev=previousBodies[slot];
+    const dt=prev?Math.max(1,now-prev.t):0;
+    let strike=null;
+    // Track ankles continuously, including while the foot is still on the ground.
+    for(const leg of pose.legs){
+     const old=prev?.ankles?.[leg.side];
+     const lift=old&&dt<350?(old.y-leg.ankle.y):0;
+     if(leg.angle>128&&leg.ankle.y<leg.hip.y-.015&&lift>.012) {
+      strike={kind:'kick',height:leg.ankle.y<(pose.center*0+((pose.activeLeg?.ankle.y)||leg.ankle.y))? 'head':'body',description:'ضربه پا'};
+      if(leg.ankle.y<((pose.activeLeg?.ankle.y)||1))strike.height='head';
+      break;
+     }
+    }
+    // A fast wrist extension is counted as a punch, even when it hits only air.
+    if(!strike){
+     for(const arm of pose.arms){
+      const old=prev?.wrists?.[arm.side];
+      const speed=old&&dt<300?Math.hypot(old.x-arm.wrist.x,old.y-arm.wrist.y):0;
+      const extended=angle(arm.shoulder,arm.elbow,arm.wrist)>135;
+      if(extended&&speed>.035){
+       strike={kind:'punch',height:'body',description:'مشت در هوا'};
+       break;
+      }
+     }
+    }
+    previousBodies[slot]={
+     t:now,
+     ankles:{left:pose.legs.find(x=>x.side==='left')?.ankle.y,right:pose.legs.find(x=>x.side==='right')?.ankle.y},
+     wrists:{left:pose.arms.find(x=>x.side==='left')?.wrist&&{x:pose.arms.find(x=>x.side==='left').wrist.x,y:pose.arms.find(x=>x.side==='left').wrist.y},
+             right:pose.arms.find(x=>x.side==='right')?.wrist&&{x:pose.arms.find(x=>x.side==='right').wrist.x,y:pose.arms.find(x=>x.side==='right').wrist.y}}
+    };
+    if(strike&&now-lastStrike[slot]>1100&&now-lastEventAt>250){
+     lastStrike[slot]=now;lastEventAt=now;
      const teamFa=team==='red'?'قرمز':'آبی';
-     const scoreType=p.headHeight?'head':'body';
-     const pointValue=p.headHeight?3:2;
-     const description=p.headHeight?'ضربه پا در ارتفاع سر':'ضربه پا در ارتفاع هوگو';
+     const target=$('targetMode').value==='bag'?'تمرین با کیسه‌بوکس':'ضربه در هوا';
+     const scoreType=strike.kind==='punch'?'punch':(strike.height==='head'?'head':'body');
+     const pointValue=points[scoreType];
      if($('judgeMode').value==='auto'){
       if(!S.running||S.resting){
-       vLog('الگوی ضربه برای '+teamFa+' تشخیص داده شد؛ چون مسابقه در حال اجرا نیست امتیازی ثبت نشد.');
+       vLog('حرکت '+strike.description+' برای '+teamFa+' تشخیص داده شد؛ برای ثبت امتیاز، زمان مسابقه را شروع کنید.');
       }else{
        window.krooshAddPoint(team,scoreType);
-       vLog('ثبت خودکار تخمینی: '+description+' برای '+teamFa+'، '+pointValue+' امتیاز. این تشخیص الگوی حرکت است، نه اثبات برخورد.');
-       $('visionState').textContent='داوری خودکار آزمایشی: '+teamFa+' — '+description+' — '+pointValue+' امتیاز تخمینی ثبت شد.';
+       vLog('ثبت تخمینی '+target+': '+strike.description+' برای '+teamFa+'، '+pointValue+' امتیاز.');
+       $('visionState').textContent='ضربه تشخیص داده شد: '+teamFa+' — '+strike.description+' — '+pointValue+' امتیاز';
       }
-      announce('ضربه احتمالی بازیکن '+teamFa+'؛ '+pointValue+' امتیاز تخمینی ثبت شد');
      }else{
-      vLog('حرکت احتمالی: '+description+' برای '+teamFa+'؛ حالت تأیید داور فعال است.');
-      announce('حرکت احتمالی بازیکن '+teamFa+' تشخیص داده شد؛ تأیید داور لازم است.');
+      vLog('حرکت احتمالی '+target+': '+strike.description+' برای '+teamFa+'؛ تأیید داور لازم است.');
      }
+     announce('ضربه احتمالی '+teamFa+'؛ '+pointValue+' امتیاز تخمینی');
     }
    });
   }catch(e){
@@ -363,7 +401,12 @@ function runFrame(){
  }
  requestAnimationFrame(runFrame);
 }
-
+$('visionMode').addEventListener('change',()=>{
+ if(poseLandmarker){poseLandmarker.close();poseLandmarker=null;}
+ previousBodies={left:null,right:null};
+ $('visionState').textContent='حالت تمرین تغییر کرد؛ دوباره «شروع تشخیص حرکت» را بزنید.';
+ detectLoop=false;
+});
 $('cameraStart').onclick=startCamera;$('cameraFlip').onclick=flipCamera;$('cameraStop').onclick=stopCamera;
 $('detectStart').onclick=startDetection;$('detectStop').onclick=()=>{detectLoop=false;$('visionState').textContent='تحلیل حرکت متوقف شد.'};
 function peerStatus(t){$('peerStatus').textContent='وضعیت: '+t;}
