@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 
-const sourcePath = path.resolve('assets/kourosh-launcher.jpg');
+const sourcePath = path.resolve('assets/kourosh-launcher.svg');
 const iconPath = path.resolve('assets/icon.png');
 if (!fs.existsSync(sourcePath)) throw new Error('Custom KOUROSH launcher artwork is missing.');
 fs.mkdirSync('assets', { recursive: true });
