@@ -395,13 +395,14 @@ function classifyPose(lm){
   {side:'right',ankle:lm[28],angle:rightAngle,hip:lm[24],knee:lm[26]}
  ].filter(x=>landmarkVisible(x.ankle)&&landmarkVisible(x.knee)&&landmarkVisible(x.hip));
  const shouldersY=torsoVisible?(lm[11].y+lm[12].y)/2:.5;
+ const torsoAngle=torsoVisible?Math.atan2(lm[12].y-lm[11].y,lm[12].x-lm[11].x):null;
  const activeLeg=legs.filter(x=>x.angle>125&&x.ankle.y<x.hip.y-.015)
   .sort((a,b)=>a.ankle.y-b.ankle.y)[0]||null;
  const arms=[
   {side:'left',wrist:lm[15],elbow:lm[13],shoulder:lm[11]},
   {side:'right',wrist:lm[16],elbow:lm[14],shoulder:lm[12]}
  ].filter(x=>landmarkVisible(x.wrist)&&landmarkVisible(x.elbow)&&landmarkVisible(x.shoulder));
- return {center,legs,activeLeg,arms,shouldersY,torsoVisible,headHeight:activeLeg?activeLeg.ankle.y<shouldersY-.08:false};
+ return {center,legs,activeLeg,arms,shouldersY,torsoAngle,torsoVisible,headHeight:activeLeg?activeLeg.ankle.y<shouldersY-.08:false};
 }
 function drawPose(result,w,h){
  const c=$('poseCanvas'),ctx=c.getContext('2d');
@@ -572,7 +573,7 @@ function runFrame(){
      }
     }
     previousBodies[slot]={
-     t:now,center:pose.center,
+     t:now,center:pose.center,torsoAngle:pose.torsoAngle,
      ankles:{
       left:(()=>{const x=pose.legs.find(v=>v.side==='left');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})(),
       right:(()=>{const x=pose.legs.find(v=>v.side==='right');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})()
@@ -584,7 +585,10 @@ function runFrame(){
      lastStrike[slot]=now;
      const teamFa=team==='red'?'قرمز':'آبی';
      const target=$('targetMode').value==='bag'?'برخورد تخمینی با محدوده کیسه‌بوکس':'ضربه پا در هوا';
-     const scoreType=strike.height==='head'?'head':'body';
+     const angleDelta=(a,b)=>{if(!Number.isFinite(a)||!Number.isFinite(b))return 0;let d=a-b;while(d>Math.PI)d-=Math.PI*2;while(d< -Math.PI)d+=Math.PI*2;return Math.abs(d)*180/Math.PI;};
+     const torsoTurn=prev&&dt>0&&dt<450?angleDelta(pose.torsoAngle,prev.torsoAngle):0;
+     const isRotational=torsoTurn>=32;
+     const scoreType=isRotational?(strike.height==='head'?'spinHead':'spinBody'):(strike.height==='head'?'head':'body');
      const pointValue=points[scoreType];
      if(S.resting){
       vLog('حرکت '+strike.description+' برای '+teamFa+' تشخیص داده شد؛ در زمان استراحت امتیاز ثبت نمی‌شود.');
@@ -593,11 +597,11 @@ function runFrame(){
      }else if(solo&&$('soloScoringMode').value==='auto'){
       pendingVisionPoint=null;$('visionApproval').hidden=true;
       window.krooshAddPoint(team,scoreType);
-      vLog('ثبت سریع خودکار انفرادی: '+teamFa+' — '+strike.description+' — '+pointValue+' امتیاز.');
+      vLog('ثبت سریع خودکار انفرادی: '+teamFa+' — '+(isRotational?'ضربه چرخشی تشخیص اولیه':'ضربه مستقیم تشخیص اولیه')+' — '+strike.description+' — '+pointValue+' امتیاز.');
       $('visionState').textContent='امتیاز به‌صورت خودکار ثبت شد: '+teamFa+' — '+pointValue+' امتیاز';
      }else{
-      queueVisionApproval(team,scoreType,strike.description,target);
-      vLog('پیشنهاد حرکت برای '+teamFa+': '+strike.description+' — '+pointValue+' امتیاز احتمالی؛ منتظر تأیید داور.');
+      queueVisionApproval(team,scoreType,(isRotational?'ضربه چرخشی — ':'ضربه مستقیم — ')+strike.description,target);
+      vLog('پیشنهاد حرکت برای '+teamFa+': '+strike.description+' — '+pointValue+' امتیاز احتمالی؛ '+(isRotational?'چرخشی':'مستقیم')+'؛ منتظر تأیید داور.');
      }
     }
    });
