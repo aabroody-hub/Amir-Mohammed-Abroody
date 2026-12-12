@@ -50,7 +50,35 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
 .inner{box-shadow:none;background:#fafafa}.inner h3{margin:0 0 8px;font-size:14px}
 .connectCode{direction:ltr;text-align:center;word-break:break-all;padding:14px;border:1px dashed #aaa;border-radius:10px;font-weight:900;font-size:17px;margin:10px 0;min-height:48px}
 .miniBoard{padding:8px}.miniBoard .score{font-size:48px}
-@media(max-width:560px){.cameraBox{min-height:190px}.visionCards{grid-template-columns:1fr 1fr}}
+.offlineTopReports{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.cornerReport{min-width:0;border-radius:12px;padding:9px 11px;background:#eef0f4;border-top:4px solid #444;font-size:12px}
+.cornerReport.red{border-color:var(--red);text-align:right}.cornerReport.blue{border-color:var(--blue);text-align:left}
+.cornerReport b{display:block;margin-bottom:5px;font-size:13px}.cornerReport div{white-space:pre-line;line-height:1.6;max-height:78px;overflow:auto;color:#343943}
+.offlineManual{margin-top:12px}.offlineManualHead{display:flex;align-items:center;justify-content:space-between;gap:10px}.offlineManualHead h2{margin-bottom:3px}
+.manualTeams{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.manualTeam{border-radius:14px;padding:10px;background:#f4f5f7;border:1px solid #ddd}
+.manualTeam.red{border-top:5px solid var(--red)}.manualTeam.blue{border-top:5px solid var(--blue)}
+.manualTeam h3{margin:0 0 8px;font-size:16px}
+.manualButtons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.manualButtons button{min-width:0;min-height:76px;border:0;border-radius:11px;padding:7px 4px;background:#242a34;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.manualTeam.red .manualButtons button{background:linear-gradient(145deg,#c51f32,#841526)}
+.manualTeam.blue .manualButtons button{background:linear-gradient(145deg,#1763bd,#103d78)}
+.manualButtons button b{font-size:11px;line-height:1.35}.manualButtons button small{font-size:12px;color:#ffe08b;font-weight:900}
+.manualGlyph{font-size:21px;line-height:1.1;font-weight:900}.manualButtons button.manualFoul{background:#555!important}
+@media (orientation:landscape) and (max-height:650px){
+ header{padding:7px 12px}.brand{font-size:18px}.subtitle{font-size:9px}
+ nav{padding:5px 8px;gap:5px}nav button{padding:7px 10px;font-size:11px}
+ main{max-width:none;padding:7px}.offlineTopReports{position:absolute;top:7px;right:8px;left:8px;grid-template-columns:1fr 1fr;z-index:5;pointer-events:none}
+ .cornerReport{background:#17191eea;color:#fff;padding:6px 9px;min-height:48px}.cornerReport div{color:#fff;max-height:48px;font-size:10px}
+ #page-score{position:relative;padding-top:100px}
+ #page-score>.scoreboard{max-width:760px;margin:0 auto}
+ .scoreboard{padding:7px;border-radius:12px}.team{padding:7px}.teamname{font-size:14px}.score{font-size:42px}
+ .timerbox{padding:4px}.timer{font-size:34px}.breakdown{gap:5px;margin-top:5px}.stats{padding:5px}.stats div{padding:2px 0}
+ .offlineManual{padding:8px}.manualTeams{gap:7px}.manualTeam{padding:6px}.manualButtons{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .manualButtons button{min-height:57px;padding:4px}.manualGlyph{font-size:16px}.manualButtons button b{font-size:10px}
+}
+@media(max-width:560px){.cameraBox{min-height:190px}.visionCards{grid-template-columns:1fr 1fr}.manualButtons{grid-template-columns:repeat(2,minmax(0,1fr))}.offlineManualHead{align-items:flex-start}}
+@media(max-width:560px) and (orientation:landscape){.manualButtons{grid-template-columns:repeat(3,minmax(0,1fr))}.offlineManualHead{align-items:center}}
 
 </style></head>
 <body>
@@ -63,6 +91,10 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
 </nav>
 <main>
 <section id="page-score">
+<div class="offlineTopReports" aria-label="گزارش زنده داوری">
+ <div class="cornerReport blue"><b>گزارش آبی</b><div id="blueCornerLog">هنوز رویدادی ثبت نشده است.</div></div>
+ <div class="cornerReport red"><b>گزارش قرمز</b><div id="redCornerLog">هنوز رویدادی ثبت نشده است.</div></div>
+</div>
 <div class="scoreboard">
  <div class="scoregrid">
   <div class="team red"><div class="teamname">قرمز</div><div class="score" id="redScore">۰</div><div id="redPenaltyLabel">گام‌جوم: ۰</div></div>
@@ -74,6 +106,28 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
   <div class="stats blue"><h3>جزئیات آبی</h3><div><span>مشت</span><b id="bPunch">۰</b></div><div><span>ضربه پا به هوگو</span><b id="bBody">۰</b></div><div><span>ضربه سر</span><b id="bHead">۰</b></div><div><span>چرخشی هوگو</span><b id="bSpinBody">۰</b></div><div><span>چرخشی سر</span><b id="bSpinHead">۰</b></div><div><span>خطا</span><b id="bFoul">۰</b></div></div>
  </div>
  <div class="winner hidden" id="winner"></div>
+</div>
+<div class="offlineManual panel">
+ <div class="offlineManualHead"><div><h2>داوری دستی آفلاین</h2><p class="muted">بدون اینترنت؛ ثبت امتیاز و گزارش روی همین گوشی ذخیره می‌شود.</p></div><button class="btn primary" type="button" onclick="enterOfflineJudge()">حالت افقی</button></div>
+ <div class="manualTeams">
+  <div class="manualTeam red"><h3>قرمز</h3><div class="manualButtons">
+   <button onclick="addPoint('red','punch')"><span class="manualGlyph">拳</span><b>مشت</b><small>+۱</small></button>
+   <button onclick="addPoint('red','body')"><span class="manualGlyph">踢</span><b>ضربه پا به هوگو</b><small>+۲</small></button>
+   <button onclick="addPoint('red','head')"><span class="manualGlyph">頭</span><b>ضربه پا به سر</b><small>+۳</small></button>
+   <button onclick="addPoint('red','spinBody')"><span class="manualGlyph">⟳</span><b>چرخشی به هوگو</b><small>+۴</small></button>
+   <button onclick="addPoint('red','spinHead')"><span class="manualGlyph">⤺</span><b>چرخشی به سر</b><small>+۶</small></button>
+   <button class="manualFoul" onclick="foul('red','خطای داوری')"><span class="manualGlyph">!</span><b>خطا</b><small>گام‌جوم</small></button>
+  </div></div>
+  <div class="manualTeam blue"><h3>آبی</h3><div class="manualButtons">
+   <button onclick="addPoint('blue','punch')"><span class="manualGlyph">拳</span><b>مشت</b><small>+۱</small></button>
+   <button onclick="addPoint('blue','body')"><span class="manualGlyph">踢</span><b>ضربه پا به هوگو</b><small>+۲</small></button>
+   <button onclick="addPoint('blue','head')"><span class="manualGlyph">頭</span><b>ضربه پا به سر</b><small>+۳</small></button>
+   <button onclick="addPoint('blue','spinBody')"><span class="manualGlyph">⟳</span><b>چرخشی به هوگو</b><small>+۴</small></button>
+   <button onclick="addPoint('blue','spinHead')"><span class="manualGlyph">⤺</span><b>چرخشی به سر</b><small>+۶</small></button>
+   <button class="manualFoul" onclick="foul('blue','خطای داوری')"><span class="manualGlyph">!</span><b>خطا</b><small>گام‌جوم</small></button>
+  </div></div>
+ </div>
+ <div class="row"><button class="btn light" onclick="undo()">بازگردانی آخرین ثبت</button><button class="btn secondary" onclick="show('history')">مشاهده همه گزارش‌ها</button></div>
 </div>
 <div class="panel"><div class="row"><button class="btn primary" id="startBtn">شروع مسابقه</button><button class="btn secondary" id="pauseBtn">توقف</button><button class="btn light" id="nextBtn">راند بعدی</button></div><p class="muted">این نسخه، تابلوی عملیاتی و کنترل دستی داوری را فراهم می‌کند. تشخیص خودکار ضربه و خطا هنوز به مدل بینایی ماشین و داده‌های حسگر نیاز دارد.</p></div>
 </section>
@@ -140,7 +194,8 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
 const fa=n=>String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
 const labels={punch:'مشت',body:'ضربه پا به هوگو',head:'ضربه پا به سر',spinBody:'ضربه چرخشی به هوگو',spinHead:'ضربه چرخشی به سر'};
 const points={punch:1,body:2,head:3,spinBody:4,spinHead:6};
-let S={red:{score:0,punch:0,body:0,head:0,spinBody:0,spinHead:0,foul:0},blue:{score:0,punch:0,body:0,head:0,spinBody:0,spinHead:0,foul:0},round:1,rounds:3,roundLength:120,restLength:30,remaining:120,restRemaining:30,running:false,resting:false,events:[],undo:[]};
+const freshMatch=()=>({red:{score:0,punch:0,body:0,head:0,spinBody:0,spinHead:0,foul:0},blue:{score:0,punch:0,body:0,head:0,spinBody:0,spinHead:0,foul:0},round:1,rounds:3,roundLength:120,restLength:30,remaining:120,restRemaining:30,running:false,resting:false,events:[],undo:[]});
+let S=(()=>{try{const saved=JSON.parse(localStorage.getItem('kourosh-offline-match-v1')||'null');return saved&&saved.red&&saved.blue?{...freshMatch(),...saved,running:false,resting:false,undo:Array.isArray(saved.undo)?saved.undo:[]}:freshMatch();}catch(e){return freshMatch();}})();
 let interval=null;
 function fmt(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
 function render(){for(const t of ['red','blue']){document.getElementById(t+'Score').textContent=fa(S[t].score);document.getElementById(t+'PenaltyLabel').textContent='گام‌جوم: '+fa(S[t].foul);
@@ -148,7 +203,13 @@ for(const k of ['punch','body','head','spinBody','spinHead','foul'])document.get
 document.getElementById('mainTimer').textContent=fmt(S.remaining);
 document.getElementById('restTimer').textContent='استراحت: '+fmt(S.restRemaining);
 document.getElementById('matchStatus').textContent=S.resting?'زمان استراحت':S.running?'در حال مسابقه':'متوقف / آماده';
-document.getElementById('eventLog').innerHTML=S.events.slice().reverse().map(e=>`<div>${e.time} — ${e.text}</div>`).join('')||'هنوز رویدادی ثبت نشده است.';
+const safe=e=>String(e).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+document.getElementById('eventLog').innerHTML=S.events.slice().reverse().map(e=>`<div>${safe(e.time)} — ${safe(e.text)}</div>`).join('')||'هنوز رویدادی ثبت نشده است.';
+const redLog=S.events.filter(e=>e.text.includes('قرمز')).slice(-4).reverse();
+const blueLog=S.events.filter(e=>e.text.includes('آبی')).slice(-4).reverse();
+document.getElementById('redCornerLog').textContent=redLog.map(e=>e.time+' — '+e.text).join('\n')||'هنوز رویدادی ثبت نشده است.';
+document.getElementById('blueCornerLog').textContent=blueLog.map(e=>e.time+' — '+e.text).join('\n')||'هنوز رویدادی ثبت نشده است.';
+try{localStorage.setItem('kourosh-offline-match-v1',JSON.stringify({...S,undo:S.undo.slice(-30)}));}catch(e){}
  if(window.syncOnline)window.syncOnline();
 }
 function log(text){S.events.push({time:new Date().toLocaleTimeString('fa-IR'),text});}
@@ -167,6 +228,12 @@ function undo(){if(!S.undo.length)return;let old=JSON.parse(S.undo.pop());old.un
 function applySettings(){pause();S.roundLength=Math.max(30,+document.getElementById('roundSeconds').value||120);S.restLength=Math.max(10,+document.getElementById('restSeconds').value||30);S.rounds=+document.getElementById('roundCount').value;S.round=1;S.remaining=S.roundLength;S.restRemaining=S.restLength;S.red={score:0,punch:0,body:0,head:0,spinBody:0,spinHead:0,foul:0};S.blue={score:0,punch:0,body:0,head:0,spinBody:0,spinHead:0,foul:0};S.events=[];S.undo=[];document.getElementById('winner').classList.add('hidden');log('مسابقه جدید تنظیم شد');render();show('score')}
 function clearLog(){S.events=[];render()}
 function show(name){document.querySelectorAll('main>section').forEach(x=>x.classList.add('hidden'));document.getElementById('page-'+name).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===name))}
+async function enterOfflineJudge(){
+ show('score');
+ document.body.classList.add('offline-judge');
+ try{if(screen.orientation?.lock)await screen.orientation.lock('landscape');}catch(e){}
+ render();
+}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.page));
 document.getElementById('startBtn').onclick=start;document.getElementById('pauseBtn').onclick=pause;document.getElementById('nextBtn').onclick=nextRound;
 render();
@@ -290,36 +357,57 @@ function angle(a,b,c){
  return Math.acos(Math.max(-1,Math.min(1,dot/(m||1))))*180/Math.PI;
 }
 
-function landmarkVisible(p){return p&&((p.visibility??1)>.45)&&((p.presence??1)>.35);}
+function landmarkVisible(p,min=.32){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&((p.visibility??1)>=min)&&((p.presence??1)>=.3);}
 function classifyPose(lm){
- const center=(lm[23].x+lm[24].x)/2;
- const leftAngle=angle(lm[23],lm[25],lm[27]);
- const rightAngle=angle(lm[24],lm[26],lm[28]);
+ const leftHip=lm[23],rightHip=lm[24],leftShoulder=lm[11],rightShoulder=lm[12];
+ const center=(leftHip.x+rightHip.x)/2;
+ const torsoVisible=landmarkVisible(leftHip,.2)&&landmarkVisible(rightHip,.2)&&landmarkVisible(leftShoulder,.2)&&landmarkVisible(rightShoulder,.2);
+ const leftAngle=landmarkVisible(lm[23],.2)&&landmarkVisible(lm[25],.2)&&landmarkVisible(lm[27],.2)?angle(lm[23],lm[25],lm[27]):0;
+ const rightAngle=landmarkVisible(lm[24],.2)&&landmarkVisible(lm[26],.2)&&landmarkVisible(lm[28],.2)?angle(lm[24],lm[26],lm[28]):0;
  const legs=[
   {side:'left',ankle:lm[27],angle:leftAngle,hip:lm[23],knee:lm[25]},
   {side:'right',ankle:lm[28],angle:rightAngle,hip:lm[24],knee:lm[26]}
  ].filter(x=>landmarkVisible(x.ankle)&&landmarkVisible(x.knee)&&landmarkVisible(x.hip));
- const shouldersY=(lm[11].y+lm[12].y)/2;
+ const shouldersY=torsoVisible?(lm[11].y+lm[12].y)/2:.5;
  const activeLeg=legs.filter(x=>x.angle>125&&x.ankle.y<x.hip.y-.015)
   .sort((a,b)=>a.ankle.y-b.ankle.y)[0]||null;
  const arms=[
   {side:'left',wrist:lm[15],elbow:lm[13],shoulder:lm[11]},
   {side:'right',wrist:lm[16],elbow:lm[14],shoulder:lm[12]}
  ].filter(x=>landmarkVisible(x.wrist)&&landmarkVisible(x.elbow)&&landmarkVisible(x.shoulder));
- return {center,legs,activeLeg,arms,shouldersY,headHeight:activeLeg?activeLeg.ankle.y<shouldersY-.08:false};
+ return {center,legs,activeLeg,arms,shouldersY,torsoVisible,headHeight:activeLeg?activeLeg.ankle.y<shouldersY-.08:false};
 }
 function drawPose(result,w,h){
- const c=$('poseCanvas'),ctx=c.getContext('2d');c.width=w;c.height=h;ctx.clearRect(0,0,w,h);
- for(const pose of result.landmarks||[]){
-  ctx.strokeStyle='#f5c84c';ctx.lineWidth=3;ctx.fillStyle='#fff';
-  const links=[[11,12],[11,13],[13,15],[15,17],[15,19],[12,14],[14,16],[16,18],[16,20],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[27,31],[24,26],[26,28],[28,30],[28,32]];
-  for(const [a,b] of links){ctx.beginPath();ctx.moveTo(pose[a].x*w,pose[a].y*h);ctx.lineTo(pose[b].x*w,pose[b].y*h);ctx.stroke()}
-  for(const i of [11,12,13,14,15,16,23,24,25,26,27,28]){ctx.beginPath();ctx.arc(pose[i].x*w,pose[i].y*h,4,0,Math.PI*2);ctx.fill()}
- }
+ const c=$('poseCanvas'),ctx=c.getContext('2d');
+ if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+ ctx.clearRect(0,0,w,h);
+ const links=[[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[12,14],[14,16],[16,18],[16,20],[16,22],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[27,31],[24,26],[26,28],[28,30],[28,32]];
+ const joints=[0,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32];
+ (result.landmarks||[]).forEach((pose,index)=>{
+  const color=index===0?'#ff5368':'#45a6ff';
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=Math.max(2,Math.min(w,h)*.006);ctx.fillStyle='#fff';
+  for(const [a,b] of links){
+   if(!landmarkVisible(pose[a],.25)||!landmarkVisible(pose[b],.25))continue;
+   ctx.beginPath();ctx.moveTo(pose[a].x*w,pose[a].y*h);ctx.lineTo(pose[b].x*w,pose[b].y*h);ctx.stroke();
+  }
+  for(const i of joints){
+   if(!landmarkVisible(pose[i],.28))continue;
+   const p=pose[i],radius=i===0?Math.max(4,Math.min(w,h)*.012):Math.max(2.5,Math.min(w,h)*.008);
+   ctx.beginPath();ctx.arc(p.x*w,p.y*h,radius,0,Math.PI*2);ctx.fillStyle=i===0?'#f5c84c':'#fff';ctx.fill();
+   ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+  }
+  const visible=pose.filter(p=>landmarkVisible(p,.25));
+  if(visible.length>5){
+   const xs=visible.map(p=>p.x*w),ys=visible.map(p=>p.y*h);
+   const x=Math.min(...xs),y=Math.min(...ys),right=Math.max(...xs),bottom=Math.max(...ys);
+   ctx.strokeStyle=color;ctx.lineWidth=2;ctx.setLineDash([7,5]);ctx.strokeRect(x-8,y-8,right-x+16,bottom-y+16);ctx.setLineDash([]);
+   ctx.font='bold 14px Tahoma';ctx.fillStyle=color;ctx.fillText(index===0?'ورزشکار ۱':'ورزشکار ۲',Math.max(4,x),Math.max(18,y-12));
+  }
+ });
 }
 async function startDetection(){
  if(roomRole==='viewer'){$('visionState').textContent='دوربین فقط روی گوشی میزبان فعال می‌شود.';return;}if(!mediaStream){await startCamera();if(!mediaStream)return;}
- try{await loadPose();detectLoop=true;$('visionState').textContent='تحلیل زنده فعال است؛ تشخیص‌ها کمکی هستند.';runFrame();}
+ try{await loadPose();detectLoop=true;previousBodies={left:null,right:null};lastStrike={left:0,right:0};$('visionState').textContent='مدل آماده است؛ تمام بدن را داخل کادر نگه دارید.';runFrame();}
  catch(e){$('visionState').textContent='مدل اسکلت بدن بارگذاری نشد: '+e.message+'؛ اینترنت را بررسی کنید و دوباره بزنید.';}
 }
 
@@ -331,7 +419,7 @@ function runFrame(){
   try{
    const result=poseLandmarker.detectForVideo(video,performance.now());
    drawPose(result,video.videoWidth,video.videoHeight);
-   const poses=(result.landmarks||[]).map(classifyPose).sort((a,b)=>a.center-b.center);
+   const poses=(result.landmarks||[]).map(classifyPose).filter(p=>p.torsoVisible).sort((a,b)=>a.center-b.center);
    const solo=$('visionMode').value==='solo';
    $('leftPose').textContent=solo
     ?(poses[0]?'ورزشکار شناسایی شد — ردیابی فعال':'بدن شناسایی نشد؛ تمام بدن را داخل کادر بیاورید')
