@@ -9,13 +9,10 @@ name: Build KOUROSH TAEKWONDO APK
 # Add expandable score totals directly below the video.
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - build/kourosh-taekwondo-android
-    paths:
-      - '.github/workflows/build-kourosh-taekwondo-android.yml'
-      - 'android-app/**'
-      - 'server/public/kroosh/**'
 
 permissions:
   contents: read
