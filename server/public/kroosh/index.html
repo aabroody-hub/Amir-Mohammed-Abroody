@@ -155,13 +155,13 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}.page-credit{mar
   <p class="muted">در حالت انفرادی روش ثبت امتیاز را انتخاب کنید: ثبت سریع خودکار یا ثبت پس از تأیید داور. تشخیص حرکت در هوا به‌تنهایی اثبات برخورد قانونی در مسابقه رسمی نیست.</p>
   <div class="row"><label>روش ثبت امتیاز انفرادی<select id="soloScoringMode"><option value="auto" selected>ثبت سریع خودکار</option><option value="judge">ثبت با تأیید داور</option></select></label><label>حالت تمرین<select id="visionMode"><option value="solo">انفرادی — یک ورزشکار</option><option value="duo">دونفره — دو ورزشکار</option></select></label><label>نوع تمرین<select id="targetMode"><option value="air">ضربه در هوا</option><option value="bag">تمرین با کیسه‌بوکس</option></select></label></div>
   <div class="row"><button class="btn primary" id="cameraStart">فعال‌سازی دوربین</button><button class="btn light" id="cameraFlip">تغییر دوربین</button><button class="btn light" id="cameraStop">خاموش‌کردن دوربین</button><button class="btn secondary" id="calibrateBag">تعیین محل کیسه‌بوکس</button></div>
-  <div class="cameraBox" id="cameraBox"><video id="cameraVideo" autoplay playsinline muted></video><canvas id="poseCanvas"></canvas></div><p class="muted" id="bagHelp">در حالت کیسه‌بوکس، ابتدا «تعیین محل کیسه‌بوکس» را بزنید و مرکز کیسه را روی تصویر لمس کنید. امتیاز فقط با ورود پای کشیده به محدودهٔ کیسه پیشنهاد می‌شود.</p>
+  <div class="cameraBox" id="cameraBox"><video id="cameraVideo" autoplay playsinline muted></video><canvas id="poseCanvas"></canvas></div><p class="muted" id="bagHelp">در حالت کیسه‌بوکس، ابتدا «تعیین محل کیسه‌بوکس» را بزنید و با کشیدن انگشت یک کادر دور کیسه رسم کنید؛ ۱۵٪ بالا سر و ۸۵٪ پایین تنه است. روش ثبت خودکار یا تأیید داور را از فهرست بالا انتخاب کنید.</p>
   <div class="visionScoreAccess"><button class="btn primary" id="visionScoresToggle" type="button">نمایش امتیازهای ثبت‌شده</button></div>
   <div class="panel inner hidden" id="visionScorePanel">
    <h3 id="visionScoreCaption">امتیازهای تمرین</h3>
    <div class="scoregrid">
-    <div class="team red"><div class="teamname">قرمز</div><div class="score" id="visionRedScore">۰</div><div>مشت <b id="visionRPunch">۰</b> · هوگو <b id="visionRBody">۰</b> · سر <b id="visionRHead">۰</b></div></div>
-    <div class="team blue hidden" id="visionBlueCard"><div class="teamname">آبی</div><div class="score" id="visionBlueScore">۰</div><div>مشت <b id="visionBPunch">۰</b> · هوگو <b id="visionBBody">۰</b> · سر <b id="visionBHead">۰</b></div></div>
+    <div class="team red"><div class="teamname">قرمز</div><div class="score" id="visionRedScore">۰</div><div>مشت <b id="visionRPunch">۰</b> · هوگو <b id="visionRBody">۰</b> · سر <b id="visionRHead">۰</b><br>چرخشی هوگو <b id="visionRSpinBody">۰</b> · چرخشی سر <b id="visionRSpinHead">۰</b></div></div>
+    <div class="team blue hidden" id="visionBlueCard"><div class="teamname">آبی</div><div class="score" id="visionBlueScore">۰</div><div>مشت <b id="visionBPunch">۰</b> · هوگو <b id="visionBBody">۰</b> · سر <b id="visionBHead">۰</b><br>چرخشی هوگو <b id="visionBSpinBody">۰</b> · چرخشی سر <b id="visionBSpinHead">۰</b></div></div>
    </div>
   </div>
   <div class="row"><div><label>جهت ورزشکار قرمز<select id="redSide"><option value="left">سمت چپ تصویر</option><option value="right">سمت راست تصویر</option></select></label></div><div><label>جهت ورزشکار آبی<select id="blueSide"><option value="right">سمت راست تصویر</option><option value="left">سمت چپ تصویر</option></select></label></div></div>
@@ -219,7 +219,7 @@ const redLog=S.events.filter(e=>e.text.includes('قرمز')).slice(-4).reverse()
 const blueLog=S.events.filter(e=>e.text.includes('آبی')).slice(-4).reverse();
 document.getElementById('redCornerLog').textContent=redLog.map(e=>e.time+' — '+e.text).join('\n')||'هنوز رویدادی ثبت نشده است.';
 document.getElementById('blueCornerLog').textContent=blueLog.map(e=>e.time+' — '+e.text).join('\n')||'هنوز رویدادی ثبت نشده است.';
-for(const [id,value] of [['visionRedScore',S.red.score],['visionBlueScore',S.blue.score],['visionRPunch',S.red.punch],['visionRBody',S.red.body],['visionRHead',S.red.head],['visionBPunch',S.blue.punch],['visionBBody',S.blue.body],['visionBHead',S.blue.head]]){const el=document.getElementById(id);if(el)el.textContent=fa(value);}
+for(const [id,value] of [['visionRedScore',S.red.score],['visionBlueScore',S.blue.score],['visionRPunch',S.red.punch],['visionRBody',S.red.body],['visionRHead',S.red.head],['visionRSpinBody',S.red.spinBody],['visionRSpinHead',S.red.spinHead],['visionBSpinBody',S.blue.spinBody],['visionBSpinHead',S.blue.spinHead],['visionBPunch',S.blue.punch],['visionBBody',S.blue.body],['visionBHead',S.blue.head]]){const el=document.getElementById(id);if(el)el.textContent=fa(value);}
 try{localStorage.setItem('kourosh-offline-match-v1',JSON.stringify({...S,undo:S.undo.slice(-30)}));}catch(e){}
  if(window.syncOnline)window.syncOnline();
 }
