@@ -38,7 +38,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Prepare web assets and stock launcher icon
+      - name: Prepare web assets and launcher icon
         run: |
           mkdir -p www
           cp ../server/public/kroosh/index.html www/index.html
@@ -52,7 +52,7 @@ jobs:
         run: |
           npx cap add android
           sed -i 's/versionCode 1/versionCode 6/' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.5.0"/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.5.1"/' android/app/build.gradle
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx capacitor-assets generate --android
           npx cap sync android
