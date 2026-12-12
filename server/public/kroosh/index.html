@@ -590,7 +590,7 @@ function runFrame(){
       vLog('حرکت '+strike.description+' برای '+teamFa+' تشخیص داده شد؛ در زمان استراحت امتیاز ثبت نمی‌شود.');
       $('visionState').textContent='حرکت تشخیص داده شد؛ زمان استراحت است و امتیازی ثبت نشد.';
       announce('حرکت تشخیص داده شد؛ زمان استراحت');
-     }else if(solo&&$('soloScoringMode').value==='auto'&&$('targetMode').value==='air'){
+     }else if(solo&&$('soloScoringMode').value==='auto'){
       pendingVisionPoint=null;$('visionApproval').hidden=true;
       window.krooshAddPoint(team,scoreType);
       vLog('ثبت سریع خودکار انفرادی: '+teamFa+' — '+strike.description+' — '+pointValue+' امتیاز.');
