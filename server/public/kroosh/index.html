@@ -176,7 +176,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}.page-credit{mar
  <label>روش داوری این مسابقه
  <select id="judgeMode"><option value="assist" selected>پیشنهاد هوش مصنوعی + تأیید داور</option></select>
 </label>
-<p class="muted" id="judgeModeNote">در حالت پیشنهادی، هوش مصنوعی رویداد احتمالی را اعلام می‌کند و داور آن را تأیید می‌کند.</p>
+<p class="muted" id="judgeModeNote">هوش مصنوعی فقط پیشنهاد رویداد می‌دهد؛ داور مسئول تأیید ثبت امتیاز است.</p>
 <div class="row"><button class="btn primary" id="hostBtn">۱) میزبان + دوربین + داوری هوشمند</button><button class="btn secondary" id="joinBtn">۲) اتصال نمایشگر دوم</button></div>
  <label>کد مسابقه برای گوشی دوم<input id="peerHostId" inputmode="latin" autocomplete="off" placeholder="کد ۱۰ رقمی نمایش‌داده‌شده در گوشی داور"></label>
  <div class="connectCode" id="peerMyId">هنوز اتصالی ساخته نشده است.</div>
@@ -564,7 +564,7 @@ function peerStatus(t){$('peerStatus').textContent='وضعیت: '+t;}
 $('judgeMode').addEventListener('change',()=>{
  $('judgeModeNote').textContent=$('judgeMode').value==='assist'
  ?'حالت کمک‌داور: هوش مصنوعی حرکت مشکوک را پیدا می‌کند؛ ثبت امتیاز یا خطا با تأیید داور است.'
-  :'در نسخه 1.1.0 امتیاز تمرینیِ حرکت تشخیص‌داده‌شده مستقیماً ثبت می‌شود؛ تأیید داور لازم نیست. این امتیاز تمرینی، امتیاز رسمیِ برخورد الکترونیکی نیست.';
+  :'ثبت امتیاز فقط پس از تأیید داور انجام می‌شود.';
 });
 const ROOM_API='https://zooming-friendship-production-c69049e5.up.railway.app/api/taekwondo/rooms';
 let roomCode='',roomToken='',roomRole='none',pollHandle=null,lastSentState='',syncInFlight=false,lastRemoteUpdate='';
