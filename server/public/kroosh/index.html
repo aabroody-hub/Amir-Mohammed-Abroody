@@ -301,7 +301,7 @@ async function startCamera(){
   if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());
   const video=$('cameraVideo');
   const attempts=[
-   {video:{facingMode:{ideal:cameraFacing},width:{ideal:960},height:{ideal:540}},audio:false},
+   {video:{facingMode:{ideal:cameraFacing},width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}},audio:false},
    {video:{facingMode:{ideal:cameraFacing}},audio:false},
    {video:true,audio:false}
   ];
@@ -366,12 +366,13 @@ async function loadPose(){
  if(!vision||!files)throw new Error('کتابخانهٔ تشخیص اسکلت از هیچ‌یک از سرورها بارگذاری نشد. اتصال اینترنت، VPN یا فیلترشکن را بررسی کنید. '+cdnErrors.join(' | '));
  const common={
   runningMode:'VIDEO',numPoses:$('visionMode').value==='solo'?1:2,
-  minPoseDetectionConfidence:.35,minPosePresenceConfidence:.35,minTrackingConfidence:.35
+  minPoseDetectionConfidence:.30,minPosePresenceConfidence:.30,minTrackingConfidence:.30
  };
- const models=[
-  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
-  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
- ];
+ const isMobile=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+ const fullModel='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+ const liteModel='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+ // On phones, prefer the lightweight model to reduce inference latency; desktops retain full quality first.
+ const models=isMobile?[liteModel,fullModel]:[fullModel,liteModel];
  let loadErrors=[],selectedDelegate='';
  for(const model of models){
   try{
@@ -471,6 +472,7 @@ function drawPose(result,w,h){
  });
 }
 async function startDetection(){
+ lastInferenceAt=0;
  if(roomRole==='viewer'){$('visionState').textContent='دوربین فقط روی گوشی میزبان فعال می‌شود.';return;}if(!mediaStream){await startCamera();if(!mediaStream)return;}
  try{await loadPose();detectLoop=true;previousBodies={left:null,right:null};lastStrike={left:0,right:0};$('visionState').textContent='مدل آماده است؛ تمام بدن را داخل کادر نگه دارید.';runFrame();}
  catch(e){$('visionState').textContent='مدل اسکلت بدن بارگذاری نشد: '+e.message+'؛ اینترنت را بررسی کنید و دوباره بزنید.';}
@@ -555,10 +557,16 @@ function clearVisionApproval(approved){
 $('approveVisionPoint').onclick=()=>clearVisionApproval(true);
 $('rejectVisionPoint').onclick=()=>clearVisionApproval(false);
 
+let lastInferenceAt=0;
 function runFrame(){
  if(!detectLoop)return;
  const video=$('cameraVideo');
  if(video.readyState>=2&&poseLandmarker){
+  const frameNow=performance.now();
+  // Pose inference is synchronous on the main thread. Cap it near 18 FPS on phones
+  // so the camera preview and controls remain responsive instead of queuing work.
+  if(frameNow-lastInferenceAt<55){requestAnimationFrame(runFrame);return;}
+  lastInferenceAt=frameNow;
   try{
    const result=poseLandmarker.detectForVideo(video,performance.now());
    drawPose(result,video.videoWidth,video.videoHeight);
