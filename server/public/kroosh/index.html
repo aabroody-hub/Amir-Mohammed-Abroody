@@ -111,20 +111,20 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
  <div class="offlineManualHead"><div><h2>داوری دستی آفلاین</h2><p class="muted">بدون اینترنت؛ ثبت امتیاز و گزارش روی همین گوشی ذخیره می‌شود.</p></div><button class="btn primary" type="button" onclick="enterOfflineJudge()">حالت افقی</button></div>
  <div class="manualTeams">
   <div class="manualTeam red"><h3>قرمز</h3><div class="manualButtons">
-   <button onclick="addPoint('red','punch')"><span class="manualGlyph">拳</span><b>مشت</b><small>+۱</small></button>
-   <button onclick="addPoint('red','body')"><span class="manualGlyph">踢</span><b>ضربه پا به هوگو</b><small>+۲</small></button>
-   <button onclick="addPoint('red','head')"><span class="manualGlyph">頭</span><b>ضربه پا به سر</b><small>+۳</small></button>
-   <button onclick="addPoint('red','spinBody')"><span class="manualGlyph">⟳</span><b>چرخشی به هوگو</b><small>+۴</small></button>
-   <button onclick="addPoint('red','spinHead')"><span class="manualGlyph">⤺</span><b>چرخشی به سر</b><small>+۶</small></button>
-   <button class="manualFoul" onclick="foul('red','خطای داوری')"><span class="manualGlyph">!</span><b>خطا</b><small>گام‌جوم</small></button>
+   <button onclick="addPoint('red','punch')"><span class="manualGlyph">✊</span><b>مشت</b><small>+۱</small></button>
+   <button onclick="addPoint('red','body')"><span class="manualGlyph">🦵</span><b>ضربه پا به هوگو</b><small>+۲</small></button>
+   <button onclick="addPoint('red','head')"><span class="manualGlyph">🎯</span><b>ضربه پا به سر</b><small>+۳</small></button>
+   <button onclick="addPoint('red','spinBody')"><span class="manualGlyph">↻</span><b>چرخشی به هوگو</b><small>+۴</small></button>
+   <button onclick="addPoint('red','spinHead')"><span class="manualGlyph">⤴</span><b>چرخشی به سر</b><small>+۶</small></button>
+   <button class="manualFoul" onclick="foul('red','خطای داوری')"><span class="manualGlyph">⚠</span><b>خطا</b><small>گام‌جوم</small></button>
   </div></div>
   <div class="manualTeam blue"><h3>آبی</h3><div class="manualButtons">
-   <button onclick="addPoint('blue','punch')"><span class="manualGlyph">拳</span><b>مشت</b><small>+۱</small></button>
-   <button onclick="addPoint('blue','body')"><span class="manualGlyph">踢</span><b>ضربه پا به هوگو</b><small>+۲</small></button>
-   <button onclick="addPoint('blue','head')"><span class="manualGlyph">頭</span><b>ضربه پا به سر</b><small>+۳</small></button>
-   <button onclick="addPoint('blue','spinBody')"><span class="manualGlyph">⟳</span><b>چرخشی به هوگو</b><small>+۴</small></button>
-   <button onclick="addPoint('blue','spinHead')"><span class="manualGlyph">⤺</span><b>چرخشی به سر</b><small>+۶</small></button>
-   <button class="manualFoul" onclick="foul('blue','خطای داوری')"><span class="manualGlyph">!</span><b>خطا</b><small>گام‌جوم</small></button>
+   <button onclick="addPoint('blue','punch')"><span class="manualGlyph">✊</span><b>مشت</b><small>+۱</small></button>
+   <button onclick="addPoint('blue','body')"><span class="manualGlyph">🦵</span><b>ضربه پا به هوگو</b><small>+۲</small></button>
+   <button onclick="addPoint('blue','head')"><span class="manualGlyph">🎯</span><b>ضربه پا به سر</b><small>+۳</small></button>
+   <button onclick="addPoint('blue','spinBody')"><span class="manualGlyph">↻</span><b>چرخشی به هوگو</b><small>+۴</small></button>
+   <button onclick="addPoint('blue','spinHead')"><span class="manualGlyph">⤴</span><b>چرخشی به سر</b><small>+۶</small></button>
+   <button class="manualFoul" onclick="foul('blue','خطای داوری')"><span class="manualGlyph">⚠</span><b>خطا</b><small>گام‌جوم</small></button>
   </div></div>
  </div>
  <div class="row"><button class="btn light" onclick="undo()">بازگردانی آخرین ثبت</button><button class="btn secondary" onclick="show('history')">مشاهده همه گزارش‌ها</button></div>
@@ -421,15 +421,23 @@ function runFrame(){
    drawPose(result,video.videoWidth,video.videoHeight);
    const poses=(result.landmarks||[]).map(classifyPose).filter(p=>p.torsoVisible).sort((a,b)=>a.center-b.center);
    const solo=$('visionMode').value==='solo';
+   let poseBySlot={left:poses[0]||null,right:poses[1]||null};
+   if(!solo&&poses.length===2&&previousBodies.left&&previousBodies.right&&Number.isFinite(previousBodies.left.center)&&Number.isFinite(previousBodies.right.center)){
+    const direct=Math.abs(poses[0].center-previousBodies.left.center)+Math.abs(poses[1].center-previousBodies.right.center);
+    const crossed=Math.abs(poses[1].center-previousBodies.left.center)+Math.abs(poses[0].center-previousBodies.right.center);
+    if(crossed<direct)poseBySlot={left:poses[1],right:poses[0]};
+   }
    $('leftPose').textContent=solo
     ?(poses[0]?'ورزشکار شناسایی شد — ردیابی فعال':'بدن شناسایی نشد؛ تمام بدن را داخل کادر بیاورید')
     :(poses[0]?'ورزشکار سمت چپ شناسایی شد':'ورزشکار سمت چپ پیدا نشد');
    $('rightPose').textContent=solo?'حالت انفرادی — امتیاز برای ورزشکار قرمز'
     :(poses[1]?'ورزشکار سمت راست شناسایی شد':'ورزشکار سمت راست پیدا نشد');
    const now=performance.now();
-   const slots=solo?[{pose:poses[0],slot:'left',team:'red'}]:[
-    {pose:poses[0],slot:'left',team:($('redSide').value==='left'?'red':$('blueSide').value==='left'?'blue':'red')},
-    {pose:poses[1],slot:'right',team:($('redSide').value==='right'?'red':$('blueSide').value==='right'?'blue':'blue')}
+   const leftTeam=$('redSide').value==='left'?'red':'blue';
+   const rightTeam=leftTeam==='red'?'blue':'red';
+   const slots=solo?[{pose:poseBySlot.left,slot:'left',team:'red'}]:[
+    {pose:poseBySlot.left,slot:'left',team:leftTeam},
+    {pose:poseBySlot.right,slot:'right',team:rightTeam}
    ];
    slots.forEach(({pose,slot,team})=>{
     if(!pose){previousBodies[slot]=null;return;}
@@ -460,7 +468,7 @@ function runFrame(){
      }
     }
     previousBodies[slot]={
-     t:now,
+     t:now,center:pose.center,
      ankles:{
       left:(()=>{const x=pose.legs.find(v=>v.side==='left');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})(),
       right:(()=>{const x=pose.legs.find(v=>v.side==='right');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})()
