@@ -63,17 +63,9 @@ jobs:
       - name: Configure persistent release signing
         env:
           KOUROSH_SIGNING_BUNDLE: ${{ secrets.KOUROSH_SIGNING_BUNDLE }}
-          
-          
-          
         run: node scripts/configure-signing.mjs
 
       - name: Build APK
-        env:
-          KOUROSH_SIGNING_BUNDLE: ${{ secrets.KOUROSH_SIGNING_BUNDLE }}
-          
-          
-          
         run: |
           cd android
           chmod +x gradlew
