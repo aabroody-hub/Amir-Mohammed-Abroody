@@ -1,5 +1,5 @@
 name: Build KOUROSH TAEKWONDO APK
-# Rebuild 1.5.3 with bundled MediaPipe assets, premium UI, and updated app cache
+# Rebuild 1.5.4 with dual bundled pose models, resilient MediaPipe loading, and championship UI
 # Trigger APK rebuild after correcting PoseLandmarker initialization.
 # Include improved kick tracking and separate per-athlete event timing.
 # Build offline landscape scoring, persistent reports and enhanced pose skeleton view.
@@ -45,20 +45,26 @@ jobs:
           cp ../server/public/kroosh/manifest.webmanifest www/manifest.webmanifest
           cp ../server/public/kroosh/sw.js www/sw.js
           cp ../server/public/kroosh/icon.svg www/icon.svg
-          npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7 @capacitor/assets@^3 sharp @mdi/svg @mediapipe/tasks-vision@0.10.14
+          npm config set fetch-retries 6
+          npm config set fetch-retry-mintimeout 20000
+          npm config set fetch-retry-maxtimeout 120000
+          npm install --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3 sharp @mdi/svg @mediapipe/tasks-vision@0.10.14
           mkdir -p www/vendor/mediapipe/wasm www/models
           cp node_modules/@mediapipe/tasks-vision/vision_bundle.mjs www/vendor/mediapipe/vision_bundle.mjs
           cp -R node_modules/@mediapipe/tasks-vision/wasm/. www/vendor/mediapipe/wasm/
-          curl -fL --retry 4 --retry-delay 2 "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" -o www/models/pose_landmarker_lite.task
+          curl -fL --retry 6 --retry-all-errors --retry-delay 3 "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" -o www/models/pose_landmarker_lite.task
+          curl -fL --retry 6 --retry-all-errors --retry-delay 3 "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task" -o www/models/pose_landmarker_full.task
           test -s www/vendor/mediapipe/vision_bundle.mjs
           test -s www/models/pose_landmarker_lite.task
+          test -s www/models/pose_landmarker_full.task
+          test -s www/vendor/mediapipe/wasm/vision_wasm_internal.wasm || find www/vendor/mediapipe/wasm -name '*.wasm' -type f -print -quit | grep -q .
           node scripts/generate-icons.mjs
 
       - name: Install Capacitor Android project
         run: |
           npx cap add android
           sed -i 's/versionCode 1/versionCode 6/' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.5.3"/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.5.4"/' android/app/build.gradle
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx capacitor-assets generate --android
           npx cap sync android
@@ -67,7 +73,12 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --max-workers=2 assembleDebug; then break; fi
+            if [ "$attempt" -eq 3 ]; then echo "Gradle failed after three attempts"; exit 1; fi
+            echo "Gradle dependency throttling/network error; retrying in 25 seconds (attempt $attempt/3)"
+            sleep 25
+          done
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           echo "Debug-signed installable APK prepared."
@@ -75,7 +86,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: KOUROSH-TAEKWONDO-1.5.3-DEBUG-APK
+          name: KOUROSH-TAEKWONDO-1.5.4-DEBUG-APK
           path: android-app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
