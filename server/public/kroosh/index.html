@@ -301,7 +301,7 @@ async function startCamera(){
   if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());
   const video=$('cameraVideo');
   const attempts=[
-   {video:{facingMode:{ideal:cameraFacing},width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}},audio:false},
+   {video:{facingMode:{ideal:cameraFacing},width:{ideal:480},height:{ideal:360},frameRate:{ideal:24,max:24}},audio:false},
    {video:{facingMode:{ideal:cameraFacing}},audio:false},
    {video:true,audio:false}
   ];
@@ -366,7 +366,7 @@ async function loadPose(){
  if(!vision||!files)throw new Error('کتابخانهٔ تشخیص اسکلت از هیچ‌یک از سرورها بارگذاری نشد. اتصال اینترنت، VPN یا فیلترشکن را بررسی کنید. '+cdnErrors.join(' | '));
  const common={
   runningMode:'VIDEO',numPoses:$('visionMode').value==='solo'?1:2,
-  minPoseDetectionConfidence:.30,minPosePresenceConfidence:.30,minTrackingConfidence:.30
+  minPoseDetectionConfidence:.25,minPosePresenceConfidence:.25,minTrackingConfidence:.25
  };
  const isMobile=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
  const fullModel='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
@@ -449,7 +449,7 @@ function drawPose(result,w,h){
   drawBagOverlay(ctx,w,h);
   const links=[[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[12,14],[14,16],[16,18],[16,20],[16,22],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[27,31],[24,26],[26,28],[28,30],[28,32]];
  const joints=[0,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32];
- (result.landmarks||[]).forEach((pose,index)=>{
+ smoothed.forEach((pose,index)=>{
   const color=index===0?'#ff5368':'#45a6ff';
   ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=Math.max(2,Math.min(w,h)*.006);ctx.fillStyle='#fff';
   for(const [a,b] of links){
@@ -474,7 +474,7 @@ function drawPose(result,w,h){
 async function startDetection(){
  lastInferenceAt=0;
  if(roomRole==='viewer'){$('visionState').textContent='دوربین فقط روی گوشی میزبان فعال می‌شود.';return;}if(!mediaStream){await startCamera();if(!mediaStream)return;}
- try{await loadPose();detectLoop=true;previousBodies={left:null,right:null};lastStrike={left:0,right:0};$('visionState').textContent='مدل آماده است؛ تمام بدن را داخل کادر نگه دارید.';runFrame();}
+ try{await loadPose();detectLoop=true;previousBodies={left:null,right:null};stableSkeletons=[];stableSkeletonAt=[];lastStrike={left:0,right:0};$('visionState').textContent='مدل آماده است؛ تمام بدن را داخل کادر نگه دارید.';runFrame();}
  catch(e){$('visionState').textContent='مدل اسکلت بدن بارگذاری نشد: '+e.message+'؛ اینترنت را بررسی کنید و دوباره بزنید.';}
 }
 
@@ -591,7 +591,7 @@ function runFrame(){
     {pose:poseBySlot.right,slot:'right',team:rightTeam}
    ];
    slots.forEach(({pose,slot,team})=>{
-    if(!pose){previousBodies[slot]=null;return;}
+    if(!pose){if(previousBodies[slot]&&now-previousBodies[slot].t>260)previousBodies[slot]=null;return;}
     const prev=previousBodies[slot];
     const dt=prev?Math.max(1,now-prev.t):0;
     let strike=null;
