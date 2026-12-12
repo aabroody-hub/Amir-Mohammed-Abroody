@@ -419,6 +419,7 @@ async function loadPose(){
  const moduleBase=new URL('./',import.meta.url);
  const localWasm=new URL('./vendor/mediapipe/wasm/',moduleBase).href;
  const localModel=new URL('./models/pose_landmarker_lite.task',moduleBase).href;
+ const localFullModel=new URL('./models/pose_landmarker_full.task',moduleBase).href;
  try{
   vision=await import(new URL('./vendor/mediapipe/vision_bundle.mjs',moduleBase).href);
   files=await vision.FilesetResolver.forVisionTasks(localWasm);
@@ -444,6 +445,7 @@ async function loadPose(){
  const common={runningMode:'VIDEO',numPoses:$('visionMode').value==='solo'?1:2,minPoseDetectionConfidence:.25,minPosePresenceConfidence:.25,minTrackingConfidence:.25};
  const candidates=[
   {name:'مدل داخلی Lite',url:localModel},
+  {name:'مدل داخلی Full دقیق‌تر',url:localFullModel},
   {name:'مدل آنلاین Lite',url:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'},
   {name:'مدل آنلاین Full',url:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'}
  ];
