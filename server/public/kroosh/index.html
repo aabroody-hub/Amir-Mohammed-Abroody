@@ -147,9 +147,59 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 button:active{filter:brightness(1.16)}
 @media(prefers-reduced-motion:no-preference){.panel{animation:kouroshRise .38s ease both}@keyframes kouroshRise{from{opacity:.82;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}}
 </style>
+
+<style>
+/* KOUROSH 1.5.6 — elite arena visual upgrade */
+:root{--gold:#f6d47b;--gold2:#a97827;--arena:#080d14;--glass:#111c29}
+body{background:radial-gradient(ellipse at 50% -18%,#62301b55 0,transparent 42%),radial-gradient(ellipse at 0 32%,#8c122433 0,transparent 34%),radial-gradient(ellipse at 100% 45%,#087b5030 0,transparent 34%),linear-gradient(155deg,#070a10,#111a24 52%,#080c12);background-attachment:fixed}
+header{padding:25px 17px 22px;background:linear-gradient(112deg,#070a10 0%,#27101a 38%,#0b3829 78%,#080e14 100%);border-bottom:1px solid #f6d47b88;box-shadow:0 15px 42px #000b}
+header:after{content:"";display:block;height:3px;margin:17px -17px -22px;background:linear-gradient(90deg,transparent,#a51b30 18%,#f6d47b 50%,#159666 82%,transparent);opacity:.9}
+.brand{font-size:clamp(23px,6vw,34px);font-weight:1000;letter-spacing:2.8px;background:linear-gradient(100deg,#fff1c4 5%,#f6d47b 42%,#fff9e7 68%,#d4a94d);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 3px 10px #e4b84b35)}
+.subtitle{font-size:10px;letter-spacing:2px;color:#d9c99d}
+nav{padding:11px 12px;gap:9px;border-bottom-color:#d6ad4b66}
+nav button{padding:12px 16px;border-radius:13px;font-size:12px;letter-spacing:.1px}
+nav button.active{background:linear-gradient(130deg,#f44359,#95132a 62%,#5d0b1b);box-shadow:0 0 0 1px #ffb0a6aa,0 7px 22px #e51c3d55}
+main{padding:16px;max-width:1160px}
+.panel{position:relative;overflow:hidden;border-radius:21px;border-color:#d8b45a55;background:linear-gradient(145deg,#1b2938f5,#0d151ff7 78%);box-shadow:0 15px 38px #0007,inset 0 1px #fff1}
+.panel:before{content:"";position:absolute;top:0;left:12%;right:12%;height:1px;background:linear-gradient(90deg,transparent,#f6d47b99,transparent);pointer-events:none}
+.panel h2{font-size:18px;letter-spacing:.15px;text-shadow:0 2px 12px #f6d47b20}
+.scoreboard{position:relative;border-radius:24px;padding:15px;background:linear-gradient(145deg,#070c13,#172433 54%,#090e15);border:1px solid #e5c36b99;box-shadow:0 18px 44px #0009,inset 0 1px #fff2}
+.scoreboard:before{content:"KOUROSH  •  CHAMPIONSHIP";display:block;text-align:center;color:#f2d58d;font-size:9px;letter-spacing:3px;padding:1px 0 12px;opacity:.88}
+.team{border-radius:18px;position:relative;overflow:hidden;min-height:130px}
+.team:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(120deg,#ffffff20,transparent 36%,transparent 72%,#0002)}
+.team.red{background:linear-gradient(145deg,#ff5364 0%,#c01835 48%,#570a1c 100%);border:1px solid #ff9da7;box-shadow:inset 0 1px #fff5,0 8px 22px #b3133040}
+.team.blue{background:linear-gradient(145deg,#31c28b 0%,#08734f 48%,#043a2a 100%);border:1px solid #8ce2b8;box-shadow:inset 0 1px #fff5,0 8px 22px #08734f40}
+.teamname{font-size:19px;letter-spacing:.5px}.score{font-size:clamp(62px,16vw,94px);line-height:1.08;text-shadow:0 5px 22px #0008}
+.timerbox{padding:15px 5px 10px}.timerlabel{color:#d6c28f;letter-spacing:2px}.timer{font-size:clamp(48px,12vw,68px);font-weight:1000;color:#fff1c3;text-shadow:0 0 22px #f4cf7250}
+.status{border:1px solid #d7b75b66;background:linear-gradient(100deg,#263b35,#263143);color:#ffe6a5;padding:7px 15px}
+.stats{border-radius:15px;background:linear-gradient(145deg,#ffffff12,#ffffff05);border-color:#d7b75b40;padding:12px}
+.manualTeam{border-radius:17px;box-shadow:0 8px 20px #0004}
+.manualButtons button{min-height:82px;border:1px solid #ffffff30;border-radius:13px;box-shadow:0 5px 12px #0004,inset 0 1px #ffffff30;transition:transform .16s,filter .16s}
+.manualTeam.red .manualButtons button{background:linear-gradient(145deg,#f04459,#8a1028 78%)}
+.manualTeam.blue .manualButtons button{background:linear-gradient(145deg,#22a979,#064b37 78%)}
+.manualButtons button small{color:#ffe9a8}
+.btn,nav button,.action button{min-height:42px}
+.primary{background:linear-gradient(135deg,#fa4257,#8b1026 70%,#530b1a);border-color:#ff9aa4}
+.light{background:linear-gradient(135deg,#f5e8c5,#c8b27b);color:#17130b;border:1px solid #fff0c3}
+.cameraBox{border:2px solid #d9b45d;border-radius:18px;box-shadow:0 0 0 4px #d9b45d18,0 15px 35px #0009;background:radial-gradient(circle,#1a2937,#05080c)}
+.visionState{border-radius:13px;background:linear-gradient(110deg,#103d2e,#182c35);border:1px solid #38c68a99;color:#d9ffe9;padding:13px}
+.visionCards>div{border-radius:14px;border-color:#2eaa7c88;box-shadow:inset 0 1px #fff1}
+input,select{min-height:44px;border-radius:12px!important;border-color:#b99a5866!important}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #f6d47b;outline-offset:3px}
+button:active{transform:translateY(1px) scale(.985);filter:brightness(1.15)}
+@media(prefers-reduced-motion:no-preference){
+ .scoreboard{animation:arenaIn .55s ease both}
+ .team{animation:teamIn .55s ease both}
+ nav button.active{animation:tabGlow 2.8s ease-in-out infinite alternate}
+ @keyframes arenaIn{from{opacity:.6;transform:translateY(12px) scale(.99)}to{opacity:1;transform:none}}
+ @keyframes teamIn{from{opacity:.7;transform:translateY(7px)}to{opacity:1;transform:none}}
+ @keyframes tabGlow{from{box-shadow:0 5px 16px #e51c3d30}to{box-shadow:0 5px 23px #e51c3d70}}
+}
+@media(max-width:560px){header{padding:20px 13px 18px}.brand{letter-spacing:1.7px}.subtitle{font-size:9px}main{padding:10px}.scoreboard{padding:10px}.team{min-height:115px}.manualButtons button{min-height:76px}}
+</style>
 </head>
 <body>
-<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB · VERSION 1.5.3</div></header>
+<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB · VERSION 1.5.6</div></header>
 <nav>
 <button class="active" data-page="score">تابلوی امتیازات</button>
 <button data-page="control">کنترل داوری</button>
