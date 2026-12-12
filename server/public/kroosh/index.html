@@ -146,6 +146,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}.page-credit{mar
 </div></div></div>
 <div class="row" style="margin-top:12px"><button class="btn light" onclick="undo()">بازگردانی آخرین رویداد</button><button class="btn secondary" onclick="announce('توجه، مسابقه متوقف شد')">اعلام صوتی آزمایشی</button></div>
 </div>
+<div class="panel"><h2>اصلاح دستی امتیاز</h2><p class="muted">برای حذف یک امتیاز اشتباه، تیم و نوع امتیاز را انتخاب کنید. نتیجه و شمارندهٔ همان نوع با هم اصلاح می‌شوند.</p><div class="row"><label>تیم<select id="removePointTeam"><option value="red">قرمز</option><option value="blue">آبی</option></select></label><label>نوع امتیاز<select id="removePointType"><option value="punch">مشت (۱)</option><option value="body">پا به هوگو (۲)</option><option value="head">پا به سر (۳)</option><option value="spinBody">چرخشی هوگو (۴)</option><option value="spinHead">چرخشی سر (۶)</option></select></label></div><button class="btn warn" type="button" id="removePointBtn">حذف یک امتیاز و اصلاح نتیجه</button><p class="muted" id="removePointStatus">این عملیات فقط یک امتیاز از نوع انتخاب‌شده کم می‌کند؛ برای بازگرداندن هر نوع رویداد از «بازگردانی آخرین رویداد» استفاده کنید.</p></div>
 <div class="page-credit"><b>توسعه‌دهنده برنامه: امیرمحمد آبروی</b><span>باشگاه قهرمانی کوروش · زیر نظر استاد یاسر اتراچالی</span><span>KOUROSH CHAMPIONSHIP CLUB</span></div></section>
 
 <section id="page-vision" class="hidden">
@@ -227,6 +228,15 @@ function announce(text){if('speechSynthesis'in window){speechSynthesis.cancel();
 function snapshot(){S.undo.push(JSON.stringify(S));if(S.undo.length>30)S.undo.shift()}
 function addPoint(team,type){if(S.resting){alert('در زمان استراحت امتیاز ثبت نمی‌شود.');return}snapshot();let p=points[type];S[team][type]++;S[team].score+=p;log(`امتیاز ${p} برای ${team==='red'?'قرمز':'آبی'}: ${labels[type]}`);announce(`امتیاز ${labels[type]} برای بازیکن ${team==='red'?'قرمز':'آبی'}، ${p} امتیاز ثبت شد`);render()}
 window.krooshAddPoint=addPoint;
+function removePoint(team,type){
+ const value=points[type];
+ if(!value||S[team][type]<=0){$('removePointStatus').textContent='برای این تیم، امتیازی از این نوع برای حذف وجود ندارد.';return;}
+ snapshot();S[team][type]--;S[team].score=Math.max(0,S[team].score-value);
+ log('حذف اصلاحی '+labels[type]+' از تیم '+(team==='red'?'قرمز':'آبی')+'؛ '+value+' امتیاز کسر شد.');
+ $('removePointStatus').textContent='یک '+labels[type]+' از تیم '+(team==='red'?'قرمز':'آبی')+' حذف شد و نتیجه اصلاح شد.';
+ render();
+}
+$('removePointBtn').onclick=()=>removePoint($('removePointTeam').value,$('removePointType').value);
 function foul(team,reason){snapshot();S.running=false;clearInterval(interval);S[team].foul++;S[team==='red'?'blue':'red'].score++;log(`خطای ${team==='red'?'قرمز':'آبی'}: ${reason}؛ یک امتیاز برای حریف`);announce(`خطای بازیکن ${team==='red'?'قرمز':'آبی'}؛ یک امتیاز برای حریف ثبت شد. زمان متوقف شد.`);render()}
 function start(){if(S.remaining<=0){if(S.round<S.rounds){beginRest();return}finish();return}S.running=true;S.resting=false;clearInterval(interval);interval=setInterval(tick,1000);render()}
 function tick(){if(S.remaining>0)S.remaining--;if(S.remaining===0){S.running=false;clearInterval(interval);log(`پایان راند ${S.round}`);announce(`پایان راند ${S.round}`);if(S.round<S.rounds)beginRest();else finish()}render()}
