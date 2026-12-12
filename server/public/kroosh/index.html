@@ -351,8 +351,10 @@ function runFrame(){
     // Track ankles continuously, including while the foot is still on the ground.
     for(const leg of pose.legs){
      const old=prev?.ankles?.[leg.side];
-     const lift=old!==undefined&&dt<350?(old-leg.ankle.y):0;
-     if(leg.angle>128&&leg.ankle.y<leg.hip.y-.015&&lift>.012) {
+     const lift=old&&dt<350?(old.y-leg.ankle.y):0;
+     const travel=old&&dt<350?Math.hypot(leg.ankle.x-old.x,leg.ankle.y-old.y):0;
+     const extension=old&&dt<350?leg.angle-old.angle:0;
+     if(leg.angle>128&&leg.ankle.y<leg.hip.y-.015&&(lift>.01||travel>.025||extension>16)) {
       strike={kind:'kick',height:leg.ankle.y<pose.shouldersY-.08?'head':'body',description:'ضربه پا'};
       break;
      }
@@ -371,12 +373,15 @@ function runFrame(){
     }
     previousBodies[slot]={
      t:now,
-     ankles:{left:pose.legs.find(x=>x.side==='left')?.ankle.y,right:pose.legs.find(x=>x.side==='right')?.ankle.y},
+     ankles:{
+      left:(()=>{const x=pose.legs.find(v=>v.side==='left');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})(),
+      right:(()=>{const x=pose.legs.find(v=>v.side==='right');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})()
+     },
      wrists:{left:pose.arms.find(x=>x.side==='left')?.wrist&&{x:pose.arms.find(x=>x.side==='left').wrist.x,y:pose.arms.find(x=>x.side==='left').wrist.y},
              right:pose.arms.find(x=>x.side==='right')?.wrist&&{x:pose.arms.find(x=>x.side==='right').wrist.x,y:pose.arms.find(x=>x.side==='right').wrist.y}}
     };
-    if(strike&&now-lastStrike[slot]>1100&&now-lastEventAt>250){
-     lastStrike[slot]=now;lastEventAt=now;
+    if(strike&&now-lastStrike[slot]>1100){
+     lastStrike[slot]=now;
      const teamFa=team==='red'?'قرمز':'آبی';
      const target=$('targetMode').value==='bag'?'تمرین با کیسه‌بوکس':'ضربه در هوا';
      const scoreType=strike.kind==='punch'?'punch':(strike.height==='head'?'head':'body');
