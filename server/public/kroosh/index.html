@@ -304,7 +304,7 @@ function classifyPose(lm){
   {side:'left',wrist:lm[15],elbow:lm[13],shoulder:lm[11]},
   {side:'right',wrist:lm[16],elbow:lm[14],shoulder:lm[12]}
  ].filter(x=>landmarkVisible(x.wrist)&&landmarkVisible(x.elbow)&&landmarkVisible(x.shoulder));
- return {center,legs,activeLeg,arms,headHeight:activeLeg?activeLeg.ankle.y<shouldersY-.08:false};
+ return {center,legs,activeLeg,arms,shouldersY,headHeight:activeLeg?activeLeg.ankle.y<shouldersY-.08:false};
 }
 function drawPose(result,w,h){
  const c=$('poseCanvas'),ctx=c.getContext('2d');c.width=w;c.height=h;ctx.clearRect(0,0,w,h);
@@ -338,8 +338,8 @@ function runFrame(){
     :(poses[1]?'ورزشکار سمت راست شناسایی شد':'ورزشکار سمت راست پیدا نشد');
    const now=performance.now();
    const slots=solo?[{pose:poses[0],slot:'left',team:'red'}]:[
-    {pose:poses[0],slot:'left',team:($('redSide').value==='left'?'red':'blue')},
-    {pose:poses[1],slot:'right',team:($('redSide').value==='right'?'red':'blue')}
+    {pose:poses[0],slot:'left',team:($('redSide').value==='left'?'red':$('blueSide').value==='left'?'blue':'red')},
+    {pose:poses[1],slot:'right',team:($('redSide').value==='right'?'red':$('blueSide').value==='right'?'blue':'blue')}
    ];
    slots.forEach(({pose,slot,team})=>{
     if(!pose){previousBodies[slot]=null;return;}
@@ -351,8 +351,7 @@ function runFrame(){
      const old=prev?.ankles?.[leg.side];
      const lift=old&&dt<350?(old.y-leg.ankle.y):0;
      if(leg.angle>128&&leg.ankle.y<leg.hip.y-.015&&lift>.012) {
-      strike={kind:'kick',height:leg.ankle.y<(pose.center*0+((pose.activeLeg?.ankle.y)||leg.ankle.y))? 'head':'body',description:'ضربه پا'};
-      if(leg.ankle.y<((pose.activeLeg?.ankle.y)||1))strike.height='head';
+      strike={kind:'kick',height:leg.ankle.y<pose.shouldersY-.08?'head':'body',description:'ضربه پا'};
       break;
      }
     }
