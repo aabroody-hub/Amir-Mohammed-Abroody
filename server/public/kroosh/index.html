@@ -108,7 +108,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}
  <div class="winner hidden" id="winner"></div>
 </div>
 <div class="offlineManual panel">
- <div class="offlineManualHead"><div><h2>داوری دستی آفلاین</h2><p class="muted">بدون اینترنت؛ ثبت امتیاز و گزارش روی همین گوشی ذخیره می‌شود.</p></div><button class="btn primary" type="button" onclick="enterOfflineJudge()">حالت افقی</button></div>
+ <div class="offlineManualHead"><div><h2>داوری دستی آفلاین</h2><p class="muted">بدون اینترنت؛ ثبت امتیاز و گزارش روی همین گوشی ذخیره می‌شود.</p></div><div class="row"><button class="btn primary" type="button" onclick="enterOfflineJudge()">حالت افقی</button><button class="btn light" type="button" onclick="exitOfflineJudge()">خروج</button></div></div>
  <div class="manualTeams">
   <div class="manualTeam red"><h3>قرمز</h3><div class="manualButtons">
    <button onclick="addPoint('red','punch')"><span class="manualGlyph">✊</span><b>مشت</b><small>+۱</small></button>
@@ -231,8 +231,14 @@ function show(name){document.querySelectorAll('main>section').forEach(x=>x.class
 async function enterOfflineJudge(){
  show('score');
  document.body.classList.add('offline-judge');
+ try{if(!document.fullscreenElement&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();}catch(e){}
  try{if(screen.orientation?.lock)await screen.orientation.lock('landscape');}catch(e){}
  render();
+}
+async function exitOfflineJudge(){
+ document.body.classList.remove('offline-judge');
+ try{if(screen.orientation?.unlock)screen.orientation.unlock();}catch(e){}
+ try{if(document.fullscreenElement&&document.exitFullscreen)await document.exitFullscreen();}catch(e){}
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.page));
 document.getElementById('startBtn').onclick=start;document.getElementById('pauseBtn').onclick=pause;document.getElementById('nextBtn').onclick=nextRound;
