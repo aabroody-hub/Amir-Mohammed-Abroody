@@ -1,6 +1,6 @@
 {
   "name": "kourosh-taekwondo-android",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Android wrapper for KOUROSH TAEKWONDO",
   "scripts": {
