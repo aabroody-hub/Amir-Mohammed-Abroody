@@ -1,5 +1,5 @@
 name: Build KOUROSH TAEKWONDO APK
-# Rebuild after pose tracking improvements
+# Rebuild 1.5.3 with bundled MediaPipe assets and premium UI
 # Trigger APK rebuild after correcting PoseLandmarker initialization.
 # Include improved kick tracking and separate per-athlete event timing.
 # Build offline landscape scoring, persistent reports and enhanced pose skeleton view.
@@ -45,14 +45,20 @@ jobs:
           cp ../server/public/kroosh/manifest.webmanifest www/manifest.webmanifest
           cp ../server/public/kroosh/sw.js www/sw.js
           cp ../server/public/kroosh/icon.svg www/icon.svg
-          npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7 @capacitor/assets@^3 sharp @mdi/svg
+          npm install @capacitor/core@^7 @capacitor/cli@^7 @capacitor/android@^7 @capacitor/assets@^3 sharp @mdi/svg @mediapipe/tasks-vision@0.10.14
+          mkdir -p www/vendor/mediapipe/wasm www/models
+          cp node_modules/@mediapipe/tasks-vision/vision_bundle.mjs www/vendor/mediapipe/vision_bundle.mjs
+          cp -R node_modules/@mediapipe/tasks-vision/wasm/. www/vendor/mediapipe/wasm/
+          curl -fL --retry 4 --retry-delay 2 "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task" -o www/models/pose_landmarker_lite.task
+          test -s www/vendor/mediapipe/vision_bundle.mjs
+          test -s www/models/pose_landmarker_lite.task
           node scripts/generate-icons.mjs
 
       - name: Install Capacitor Android project
         run: |
           npx cap add android
           sed -i 's/versionCode 1/versionCode 6/' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.5.2"/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.5.3"/' android/app/build.gradle
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx capacitor-assets generate --android
           npx cap sync android
@@ -69,7 +75,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: KOUROSH-TAEKWONDO-1.5.2-DEBUG-APK
+          name: KOUROSH-TAEKWONDO-1.5.3-DEBUG-APK
           path: android-app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
