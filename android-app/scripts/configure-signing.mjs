@@ -1,15 +1,12 @@
 import fs from 'node:fs';
 
-const b64 = process.env.ANDROID_KEYSTORE_BASE64;
-if (!b64) {
-  console.log('No release keystore secrets configured; building a valid Android debug APK.');
-  process.exit(0);
+const raw = process.env.KOUROSH_SIGNING_BUNDLE;
+if (!raw) throw new Error('KOUROSH_SIGNING_BUNDLE secret is required; refusing an update-incompatible debug build.');
+const bundle = JSON.parse(raw);
+for (const name of ['keystoreBase64', 'storePassword', 'keyAlias', 'keyPassword']) {
+  if (!bundle[name]) throw new Error('Signing bundle missing: ' + name);
 }
-for (const name of ['ANDROID_KEYSTORE_PASSWORD','ANDROID_KEY_ALIAS','ANDROID_KEY_PASSWORD']) {
-  if (!process.env[name]) throw new Error('Missing required GitHub Actions secret: ' + name);
-}
-const keystorePath = 'android/app/kourosh-release.jks';
-fs.writeFileSync(keystorePath, Buffer.from(b64, 'base64'));
+fs.writeFileSync('android/app/kourosh-release.jks', Buffer.from(bundle.keystoreBase64, 'base64'));
 const gradlePath = 'android/app/build.gradle';
 let gradle = fs.readFileSync(gradlePath, 'utf8');
 if (!gradle.includes('signingConfigs')) {
@@ -17,16 +14,16 @@ if (!gradle.includes('signingConfigs')) {
     'signingConfigs {',
     '  release {',
     "    storeFile file('kourosh-release.jks')",
-    "    storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')",
-    "    keyAlias System.getenv('ANDROID_KEY_ALIAS')",
-    "    keyPassword System.getenv('ANDROID_KEY_PASSWORD')",
+    "    storePassword '" + bundle.storePassword + "'",
+    "    keyAlias '" + bundle.keyAlias + "'",
+    "    keyPassword '" + bundle.keyPassword + "'",
     '  }',
     '}'
-  ].join('\n');
-  gradle = gradle.replace(/buildTypes\s*\{/, signing + '\n    buildTypes {');
+  ].join('\\n');
+  gradle = gradle.replace(/buildTypes\\s*\\{/, signing + '\\n    buildTypes {');
 }
-const releaseBlock = /(buildTypes\s*\{\s*release\s*\{)/;
+const releaseBlock = /(buildTypes\\s*\\{\\s*release\\s*\\{)/;
 if (!releaseBlock.test(gradle)) throw new Error('Could not locate Android release build type.');
-gradle = gradle.replace(releaseBlock, '$1\n            signingConfig signingConfigs.release');
+gradle = gradle.replace(releaseBlock, '$1\\n            signingConfig signingConfigs.release');
 fs.writeFileSync(gradlePath, gradle);
-console.log('Persistent release signing configured.');
+console.log('Persistent KOUROSH release signing configured.');
