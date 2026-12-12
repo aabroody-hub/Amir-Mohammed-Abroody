@@ -9,7 +9,13 @@ name: Build KOUROSH TAEKWONDO APK
 # Add expandable score totals directly below the video.
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - build/kourosh-taekwondo-android
+    paths:
+      - '.github/workflows/build-kourosh-taekwondo-android.yml'
+      - 'android-app/**'
+      - 'server/public/kroosh/**'
 
 permissions:
   contents: read
@@ -53,11 +59,6 @@ jobs:
           npx capacitor-assets generate --android
           npx cap sync android
 
-      - name: Configure persistent release signing
-        env:
-          KOUROSH_SIGNING_BUNDLE: ${{ secrets.KOUROSH_SIGNING_BUNDLE }}
-        run: node scripts/configure-signing.mjs
-
       - name: Build APK
         run: |
           cd android
@@ -65,8 +66,7 @@ jobs:
           ./gradlew assembleRelease
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          "$APKSIGNER" verify --verbose "$APK"
+          echo "Unsigned release APK prepared for user signing."
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
