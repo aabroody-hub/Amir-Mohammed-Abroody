@@ -6,6 +6,7 @@ name: Build KOUROSH TAEKWONDO APK
 # Include stable two-athlete tracking and revised scoring pictograms.
 # Enable fullscreen landscape orientation for offline referee mode.
 # Ensure report columns remain red-right and blue-left in RTL layout.
+# Add expandable score totals directly below the video.
 
 on:
   workflow_dispatch:
