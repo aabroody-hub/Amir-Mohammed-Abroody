@@ -10,13 +10,6 @@ name: Build KOUROSH TAEKWONDO APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - build/kourosh-taekwondo-android
-    paths:
-      - "android-app/**"
-      - ".github/workflows/build-kourosh-taekwondo-android.yml"
-      - "server/public/kroosh/**"
 
 permissions:
   contents: read
