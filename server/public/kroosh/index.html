@@ -86,7 +86,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}.page-credit{mar
 
 </style></head>
 <body>
-<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB · نسخه 1.2.0</div></header>
+<header><div class="brand">KOUROSH TAEKWONDO</div><div class="subtitle">KOUROSH CHAMPIONSHIP CLUB · VERSION 1.3.0</div></header>
 <nav>
 <button class="active" data-page="score">تابلوی امتیازات</button>
 <button data-page="control">کنترل داوری</button>
@@ -136,7 +136,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}.page-credit{mar
 <div class="panel"><div class="row"><button class="btn primary" id="startBtn">شروع مسابقه</button><button class="btn secondary" id="pauseBtn">توقف</button><button class="btn light" id="nextBtn">راند بعدی</button></div><p class="muted">این نسخه، تابلوی عملیاتی و کنترل دستی داوری را فراهم می‌کند. تشخیص خودکار ضربه و خطا هنوز به مدل بینایی ماشین و داده‌های حسگر نیاز دارد.</p></div>
 <div class="page-credit"><b>توسعه‌دهنده برنامه: امیر محمد آبودی</b><span>باشگاه قهرمانی کوروش · زیر نظر استاد یاسر اطراچالی</span><span>KOUROSH CHAMPIONSHIP CLUB</span></div></section>
 <section id="page-control" class="hidden">
-<div class="panel"><h2>ثبت امتیاز و رویداد</h2><p class="muted">ثبت دستی امتیاز و اخطار برای داوری حضوری؛ امتیاز تمرین تصویری در صفحه «داوری تصویری» خودکار ثبت می‌شود.</p>
+<div class="panel"><h2>ثبت امتیاز و رویداد</h2><p class="muted">ثبت دستی امتیاز و اخطار برای داوری حضوری؛ پیشنهادهای دوربین در صفحه «داوری تصویری» فقط پس از تأیید داور ثبت می‌شوند.</p>
 <div class="controls">
 <div class="controlteam red"><h3>بازیکن قرمز</h3><div class="action">
 <button onclick="addPoint('red','punch')">مشت +۱</button><button onclick="addPoint('red','body')">هوگو +۲</button><button onclick="addPoint('red','head')">سر +۳</button><button onclick="addPoint('red','spinBody')">چرخشی هوگو +۴</button><button onclick="addPoint('red','spinHead')">چرخشی سر +۶</button><button class="warn" onclick="foul('red','خروج از محدوده')">خروج از خط</button><button class="warn" onclick="foul('red','گرفتن حریف')">گرفتن</button><button class="warn" onclick="foul('red','افتادن غیرمجاز')">افتادن / خطا</button><button class="penalty" onclick="foul('red','خطای دیگر')">خطای دیگر</button>
@@ -151,7 +151,7 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}.page-credit{mar
 <section id="page-vision" class="hidden">
  <div class="panel">
   <h2>موتور داوری تصویری KOUROSH</h2>
-  <p class="muted">امتیازدهی تمرینی خودکار فعال است: وقتی حرکت مشت یا ضربه پا تشخیص داده شود، امتیاز بلافاصله ثبت می‌شود و تأیید داور لازم نیست. در تمرین در هوا، امتیاز نشان‌دهنده اجرای حرکت است، نه اثبات برخورد قانونی در مسابقه رسمی.</p>
+  <p class="muted">حالت انفرادی: دوربین حرکت ورزشکار را شناسایی و به‌عنوان پیشنهاد امتیاز نمایش می‌دهد. هیچ امتیازی تا زمان تأیید داور ثبت نمی‌شود. تشخیص حرکت در هوا به‌تنهایی اثبات برخورد قانونی در مسابقه رسمی نیست.</p>
   <div class="row"><label>حالت تمرین<select id="visionMode"><option value="solo">انفرادی — یک ورزشکار</option><option value="duo">دونفره — دو ورزشکار</option></select></label><label>نوع تمرین<select id="targetMode"><option value="air">ضربه در هوا</option><option value="bag">تمرین با کیسه‌بوکس</option></select></label></div>
   <div class="row"><button class="btn primary" id="cameraStart">فعال‌سازی دوربین</button><button class="btn light" id="cameraFlip">تغییر دوربین</button><button class="btn light" id="cameraStop">خاموش‌کردن دوربین</button></div>
   <div class="cameraBox"><video id="cameraVideo" autoplay playsinline muted></video><canvas id="poseCanvas"></canvas></div>
@@ -167,14 +167,14 @@ footer{text-align:center;padding:22px;color:#777;font-size:11px}.page-credit{mar
   <div class="row"><button class="btn secondary" id="detectStart">شروع تشخیص حرکت</button><button class="btn light" id="detectStop">توقف تشخیص</button></div>
   <div class="visionState" id="visionState">برای فعال‌سازی، صفحه را با HTTPS باز کنید و اجازه دوربین را بدهید.</div><div class="muted" id="cameraHelp">اگر دوربین باز نشد، مجوز Camera را در تنظیمات مرورگر برای همین سایت فعال کنید.</div>
   <div class="visionCards"><div><b>ورزشکار سمت چپ</b><span id="leftPose">در انتظار تصویر</span></div><div><b>ورزشکار سمت راست</b><span id="rightPose">در انتظار تصویر</span></div></div>
-  <div class="panel inner"><h3>رویدادهای تشخیص‌داده‌شده</h3><div id="visionEvents" class="log">هنوز حرکتی شناسایی نشده است.</div></div>
+  <div class="panel inner" id="visionApproval" hidden><h3>پیشنهاد امتیاز — در انتظار تأیید داور</h3><p id="visionPendingText" class="muted">هنوز پیشنهادی در انتظار نیست.</p><div class="row"><button class="btn primary" id="approveVisionPoint" type="button">تأیید داور و ثبت امتیاز</button><button class="btn light" id="rejectVisionPoint" type="button">رد پیشنهاد</button></div></div><div class="panel inner"><h3>رویدادهای تشخیص‌داده‌شده</h3><div id="visionEvents" class="log">هنوز حرکتی شناسایی نشده است.</div></div>
  </div>
- <div class="panel"><h2>ثبت خودکار امتیاز و بازبینی</h2><p class="muted">هر حرکت تشخیص‌داده‌شده به‌صورت خودکار برای ورزشکار مربوط امتیاز تمرینی می‌گیرد. برای اصلاح تشخیص اشتباه، «بازگردانی آخرین ثبت» را بزنید. خطاهای قانونی مسابقه فقط وقتی قابل ثبت خودکارند که دوربین نشانه قابل‌اعتماد و کافی داشته باشد؛ تشخیص صرفِ حرکت، خطای قانونی را ثابت نمی‌کند.</p><div class="row"><button class="btn light" type="button" onclick="undo()">بازگردانی آخرین ثبت</button><button class="btn secondary" type="button" onclick="show('history')">گزارش کامل رویدادها</button></div></div>
+ <div class="panel"><h2>تأیید داور و ثبت امتیاز</h2><p class="muted">دوربین فقط پیشنهاد حرکت و امتیاز احتمالی را ارائه می‌کند. ثبت امتیاز نهایی پس از تأیید داور انجام می‌شود. برای رد حرکت اشتباه، دکمه رد پیشنهاد را بزنید.</p><div class="row"><button class="btn light" type="button" onclick="undo()">بازگردانی آخرین ثبت</button><button class="btn secondary" type="button" onclick="show('history')">گزارش کامل رویدادها</button></div></div>
 <div class="page-credit"><b>توسعه‌دهنده برنامه: امیر محمد آبودی</b><span>باشگاه قهرمانی کوروش · زیر نظر استاد یاسر اطراچالی</span><span>KOUROSH CHAMPIONSHIP CLUB</span></div></section>
 <section id="page-online" class="hidden">
  <div class="panel"><h2>اتصال زنده دو گوشی</h2><p class="muted">گوشی داور یک اتاق مسابقه روی سرور مسابقات KOUROSH می‌سازد و گوشی دوم با کد مسابقه به همان اتاق متصل می‌شود. وضعیت مسابقه در پایگاه داده ذخیره و بین گوشی‌ها همگام می‌شود.</p>
  <label>روش داوری این مسابقه
- <select id="judgeMode"><option value="auto" selected>داوری هوشمند خودکار (آزمایشی؛ بدون تأیید دستی)</option><option value="assist">هوش مصنوعی + تأیید داور (پیشنهادی)</option></select>
+ <select id="judgeMode"><option value="assist" selected>پیشنهاد هوش مصنوعی + تأیید داور</option></select>
 </label>
 <p class="muted" id="judgeModeNote">در حالت پیشنهادی، هوش مصنوعی رویداد احتمالی را اعلام می‌کند و داور آن را تأیید می‌کند.</p>
 <div class="row"><button class="btn primary" id="hostBtn">۱) میزبان + دوربین + داوری هوشمند</button><button class="btn secondary" id="joinBtn">۲) اتصال نمایشگر دوم</button></div>
@@ -428,6 +428,37 @@ async function startDetection(){
 }
 
 let previousBodies={left:null,right:null},lastStrike={left:0,right:0};
+let pendingVisionPoint=null;
+function queueVisionApproval(team,type,description,target){
+ const box=$('visionApproval');
+ if(pendingVisionPoint){
+  vLog('پیشنهاد جدید نادیده گرفته شد؛ ابتدا پیشنهاد قبلی را تأیید یا رد کنید.');
+  return;
+ }
+ pendingVisionPoint={team,type,description,target,createdAt:Date.now()};
+ const teamName=team==='red'?'قرمز':'آبی';
+ $('visionPendingText').textContent=teamName+' — '+description+' — پیشنهاد '+points[type]+' امتیاز. برای ثبت نهایی، داور باید تأیید کند.';
+ box.hidden=false;
+ $('visionState').textContent='پیشنهاد امتیاز در انتظار تأیید داور است.';
+ announce('پیشنهاد امتیاز برای بررسی داور آماده است');
+}
+function clearVisionApproval(approved){
+ if(!pendingVisionPoint)return;
+ const p=pendingVisionPoint;pendingVisionPoint=null;
+ $('visionApproval').hidden=true;
+ if(approved){
+  if(S.resting){vLog('داور تأیید کرد اما زمان استراحت بود؛ امتیاز ثبت نشد.');return;}
+  window.krooshAddPoint(p.team,p.type);
+  vLog('داور تأیید کرد: '+(p.team==='red'?'قرمز':'آبی')+' — '+p.description+' — '+points[p.type]+' امتیاز ثبت شد.');
+  $('visionState').textContent='امتیاز پس از تأیید داور ثبت شد.';
+ }else{
+  vLog('داور پیشنهاد را رد کرد: '+(p.team==='red'?'قرمز':'آبی')+' — '+p.description);
+  $('visionState').textContent='پیشنهاد امتیاز توسط داور رد شد؛ امتیازی ثبت نشد.';
+ }
+}
+$('approveVisionPoint').onclick=()=>clearVisionApproval(true);
+$('rejectVisionPoint').onclick=()=>clearVisionApproval(false);
+
 function runFrame(){
  if(!detectLoop)return;
  const video=$('cameraVideo');
@@ -503,10 +534,8 @@ function runFrame(){
       $('visionState').textContent='حرکت تشخیص داده شد؛ زمان استراحت است و امتیازی ثبت نشد.';
       announce('حرکت تشخیص داده شد؛ زمان استراحت');
      }else{
-      window.krooshAddPoint(team,scoreType);
-      vLog('امتیاز خودکار تمرینی '+target+': '+strike.description+' برای '+teamFa+'، '+pointValue+' امتیاز ثبت شد.');
-      $('visionState').textContent='امتیاز خودکار ثبت شد: '+teamFa+' — '+strike.description+' — '+pointValue+' امتیاز';
-      announce('امتیاز خودکار '+teamFa+'؛ '+pointValue+' امتیاز');
+      queueVisionApproval(team,scoreType,strike.description,target);
+      vLog('پیشنهاد حرکت برای '+teamFa+': '+strike.description+' — '+pointValue+' امتیاز احتمالی؛ منتظر تأیید داور.');
      }
     }
    });
