@@ -1,5 +1,5 @@
 name: Build KOUROSH TAEKWONDO APK
-# Rebuild 1.5.3 with bundled MediaPipe assets and premium UI
+# Rebuild 1.5.3 with bundled MediaPipe assets, premium UI, and updated app cache
 # Trigger APK rebuild after correcting PoseLandmarker initialization.
 # Include improved kick tracking and separate per-athlete event timing.
 # Build offline landscape scoring, persistent reports and enhanced pose skeleton view.
