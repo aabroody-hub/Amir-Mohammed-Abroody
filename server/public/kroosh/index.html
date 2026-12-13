@@ -560,9 +560,11 @@ function angle(a,b,c){
 
 function landmarkVisible(p,min=.32){return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&((p.visibility??1)>=min)&&((p.presence??1)>=.3);}
 function classifyPose(lm){
+ if(!Array.isArray(lm)||lm.length<33)return {center:NaN,legs:[],activeLeg:null,arms:[],shouldersY:.5,torsoAngle:null,torsoVisible:false};
  const leftHip=lm[23],rightHip=lm[24],leftShoulder=lm[11],rightShoulder=lm[12];
- const center=(leftHip.x+rightHip.x)/2;
  const torsoVisible=landmarkVisible(leftHip,.2)&&landmarkVisible(rightHip,.2)&&landmarkVisible(leftShoulder,.2)&&landmarkVisible(rightShoulder,.2);
+ if(!torsoVisible)return {center:NaN,legs:[],activeLeg:null,arms:[],shouldersY:.5,torsoAngle:null,torsoVisible:false};
+ const center=(leftHip.x+rightHip.x)/2;
  const leftAngle=landmarkVisible(lm[23],.2)&&landmarkVisible(lm[25],.2)&&landmarkVisible(lm[27],.2)?angle(lm[23],lm[25],lm[27]):0;
  const rightAngle=landmarkVisible(lm[24],.2)&&landmarkVisible(lm[26],.2)&&landmarkVisible(lm[28],.2)?angle(lm[24],lm[26],lm[28]):0;
  const legs=[
@@ -601,14 +603,31 @@ function refreshBagOverlay(){
  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);
  drawBagOverlay(ctx,canvas.width,canvas.height);
 }
+let smoothedDrawPoses=[],drawPoseUpdatedAt=[];
 function drawPose(result,w,h){
- const c=$('poseCanvas'),ctx=c.getContext('2d');
- if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+ const c=$('poseCanvas');
+ if(!w||!h)return;
+ if(c.width!==w||c.height!==h){c.width=w;c.height=h;smoothedDrawPoses=[];drawPoseUpdatedAt=[];}
+ const ctx=c.getContext('2d');
  ctx.clearRect(0,0,w,h);
-  drawBagOverlay(ctx,w,h);
-  const links=[[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[12,14],[14,16],[16,18],[16,20],[16,22],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[27,31],[24,26],[26,28],[28,30],[28,32]];
+ drawBagOverlay(ctx,w,h);
+ const now=performance.now(),incoming=result.landmarks||[];
+ const links=[[11,12],[11,13],[13,15],[15,17],[15,19],[15,21],[12,14],[14,16],[16,18],[16,20],[16,22],[11,23],[12,24],[23,24],[23,25],[25,27],[27,29],[27,31],[24,26],[26,28],[28,30],[28,32]];
  const joints=[0,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32];
- (result.landmarks||[]).forEach((pose,index)=>{
+ incoming.forEach((rawPose,index)=>{
+  if(!Array.isArray(rawPose)||rawPose.length<33)return;
+  const prior=smoothedDrawPoses[index]||[];
+  const pose=rawPose.map((p,i)=>{
+   if(!landmarkVisible(p,.12)){
+    const old=prior[i];
+    return old&&now-(drawPoseUpdatedAt[index]||0)<180?old:p;
+   }
+   const old=prior[i];
+   if(!landmarkVisible(old,.12))return p;
+   const alpha=.58;
+   return {...p,x:old.x+(p.x-old.x)*alpha,y:old.y+(p.y-old.y)*alpha};
+  });
+  smoothedDrawPoses[index]=pose;drawPoseUpdatedAt[index]=now;
   const color=index===0?'#ff5368':'#45a6ff';
   ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=color;ctx.lineWidth=Math.max(2,Math.min(w,h)*.006);ctx.fillStyle='#fff';
   for(const [a,b] of links){
@@ -757,14 +776,17 @@ function runFrame(){
     // Count only a deliberate extended kick, never an arm swing or a generic body movement.
     for(const leg of pose.legs){
      const old=prev?.ankles?.[leg.side];
-     const lift=old&&dt<420?(old.y-leg.ankle.y):0;
-     const travel=old&&dt<420?Math.hypot(leg.ankle.x-old.x,leg.ankle.y-old.y):0;
-     const extension=old&&dt<420?leg.angle-old.angle:0;
+     const history=old?.history||[];
+     const baseline=history.find(sample=>now-sample.t>=150&&now-sample.t<=380)||old;
+     const sampleDt=baseline?now-baseline.t:0;
+     const lift=baseline&&sampleDt<=450?(baseline.y-leg.ankle.y):0;
+     const travel=baseline&&sampleDt<=450?Math.hypot(leg.ankle.x-baseline.x,leg.ankle.y-baseline.y):0;
+     const extension=baseline&&sampleDt<=450?leg.angle-baseline.angle:0;
      if($('targetMode').value==='bag'){
       if(!bagTarget)continue;
-      // Bag training uses a wider, more tolerant contact zone: the ankle landmark
-      // often stops just outside the bag even when the foot itself touches it.
-      const relaxedKick=leg.angle>132&&leg.ankle.y<leg.hip.y-.005&&lift>.001&&travel>.008&&extension>3;
+      // Evaluate movement over a short multi-frame window; single-frame ankle deltas
+      // are too small at mobile inference rates and caused valid kicks to be missed.
+      const relaxedKick=leg.angle>122&&leg.ankle.y<leg.hip.y+.015&&lift>.012&&travel>.025&&extension>10;
       if(!relaxedKick)continue;
       const marginX=Math.max(.035,bagTarget.w*.12),marginY=Math.max(.025,bagTarget.h*.06);
       const near=(p)=>!!p&&p.x>=bagTarget.x-marginX&&p.x<=bagTarget.x+bagTarget.w+marginX&&p.y>=bagTarget.y-marginY&&p.y<=bagTarget.y+bagTarget.h+marginY;
@@ -779,7 +801,7 @@ function runFrame(){
        break;
       }
      }else{
-      const deliberateKick=leg.angle>145&&leg.ankle.y<leg.hip.y-.035&&lift>.012&&travel>.035&&extension>18;
+      const deliberateKick=leg.angle>128&&leg.ankle.y<leg.hip.y+.005&&lift>.018&&travel>.035&&extension>12;
       if(!deliberateKick)continue;
       strike={kind:'kick',height:leg.ankle.y<pose.shouldersY-.08?'head':'body',description:'ضربه پا در هوا'};
       break;
@@ -815,8 +837,8 @@ function runFrame(){
     previousBodies[slot]={
      t:now,center:pose.center,torsoAngle:pose.torsoAngle,
      ankles:{
-      left:(()=>{const x=pose.legs.find(v=>v.side==='left');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})(),
-      right:(()=>{const x=pose.legs.find(v=>v.side==='right');return x?{x:x.ankle.x,y:x.ankle.y,angle:x.angle}:null;})()
+      left:(()=>{const x=pose.legs.find(v=>v.side==='left');if(!x)return null;const prior=prev?.ankles?.left;const history=[...(prior?.history||[]),{x:x.ankle.x,y:x.ankle.y,angle:x.angle,t:now}].filter(q=>now-q.t<=450);return {x:x.ankle.x,y:x.ankle.y,angle:x.angle,t:now,history};})(),
+      right:(()=>{const x=pose.legs.find(v=>v.side==='right');if(!x)return null;const prior=prev?.ankles?.right;const history=[...(prior?.history||[]),{x:x.ankle.x,y:x.ankle.y,angle:x.angle,t:now}].filter(q=>now-q.t<=450);return {x:x.ankle.x,y:x.ankle.y,angle:x.angle,t:now,history};})()
      },
      wrists:{left:(()=>{const a=pose.arms.find(x=>x.side==='left');return a?{x:a.wrist.x,y:a.wrist.y,elbowX:a.elbow.x,elbowY:a.elbow.y,shoulderX:a.shoulder.x,shoulderY:a.shoulder.y}:null;})(),
              right:(()=>{const a=pose.arms.find(x=>x.side==='right');return a?{x:a.wrist.x,y:a.wrist.y,elbowX:a.elbow.x,elbowY:a.elbow.y,shoulderX:a.shoulder.x,shoulderY:a.shoulder.y}:null;})()}
@@ -847,11 +869,12 @@ function runFrame(){
     }
    });
   }catch(e){
-   $('visionState').textContent='خطا در تحلیل فریم: '+(e.message||e);
-   detectLoop=false;return;
+   $('visionState').textContent='خطای موقت تحلیل فریم: '+(e.message||e)+' — تلاش برای ادامه تشخیص…';
+   // Keep the camera loop alive after an isolated bad frame; the next valid frame
+   // can restore skeleton rendering without forcing the user to restart the model.
   }
  }
- requestAnimationFrame(runFrame);
+ if(detectLoop)requestAnimationFrame(runFrame);
 }
 $('visionScoresToggle').onclick=()=>{
  const panel=$('visionScorePanel');panel.classList.toggle('hidden');
