@@ -80,8 +80,9 @@ jobs:
           for attempt in 1 2 3; do
             if ./gradlew --no-daemon --max-workers=2 assembleDebug; then break; fi
             if [ "$attempt" -eq 3 ]; then echo "Gradle failed after three attempts"; exit 1; fi
-            echo "Gradle dependency throttling/network error; retrying in 25 seconds (attempt $attempt/3)"
-            sleep 25
+            WAIT_SECONDS=$((attempt * 60))
+            echo "Gradle dependency throttling/network error; retrying in ${WAIT_SECONDS} seconds (attempt $attempt/3)"
+            sleep "$WAIT_SECONDS"
           done
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
