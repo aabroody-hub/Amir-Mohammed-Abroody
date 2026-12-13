@@ -1,5 +1,5 @@
 name: Build KOUROSH TAEKWONDO APK
-# Build 1.5.9 with SIMD and non-SIMD MediaPipe runtime fallback
+# Build 1.5.10 with stabilized pose rendering and multi-frame kick detection
 # Trigger APK rebuild after correcting PoseLandmarker initialization.
 # Include improved kick tracking and separate per-athlete event timing.
 # Build offline landscape scoring, persistent reports and enhanced pose skeleton view.
@@ -65,10 +65,10 @@ jobs:
 
       - name: Install Capacitor Android project
         run: |
-          sed -i 's/com.abroody.kourosh/com.abroody.kourosh.v159/' capacitor.config.json
+          sed -i 's/com.abroody.kourosh/com.abroody.kourosh.v1510/' capacitor.config.json
           npx cap add android
-          sed -i 's/versionCode 1/versionCode 13/' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.5.9"/' android/app/build.gradle
+          sed -i 's/versionCode 1/versionCode 14/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.5.10"/' android/app/build.gradle
           sed -i '/<application/i\    <uses-permission android:name="android.permission.CAMERA" />' android/app/src/main/AndroidManifest.xml
           npx capacitor-assets generate --android
           npx cap sync android
@@ -91,7 +91,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: KOUROSH-TAEKWONDO-1.5.9-STANDALONE-APK
+          name: KOUROSH-TAEKWONDO-1.5.10-STANDALONE-APK
           path: android-app/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
