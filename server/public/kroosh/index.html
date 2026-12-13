@@ -772,44 +772,48 @@ function runFrame(){
     if(!pose){if(previousBodies[slot]&&now-previousBodies[slot].t>260)previousBodies[slot]=null;return;}
     const prev=previousBodies[slot];
     const dt=prev?Math.max(1,now-prev.t):0;
-    let strike=null;
-    // Count only a deliberate extended kick, never an arm swing or a generic body movement.
+    let strike=null,legMotionCandidate=false;
+    // Track leg motion independently from arm motion. A kick often causes the arms
+    // to counterbalance; that arm movement must not be mislabeled as a punch.
     for(const leg of pose.legs){
      const old=prev?.ankles?.[leg.side];
      const history=old?.history||[];
-     const baseline=history.find(sample=>now-sample.t>=150&&now-sample.t<=380)||old;
+     const baseline=history.filter(sample=>now-sample.t>=110&&now-sample.t<=420)
+       .sort((a,b)=>Math.abs((now-a.t)-260)-Math.abs((now-b.t)-260))[0]||old;
      const sampleDt=baseline?now-baseline.t:0;
-     const lift=baseline&&sampleDt<=450?(baseline.y-leg.ankle.y):0;
-     const travel=baseline&&sampleDt<=450?Math.hypot(leg.ankle.x-baseline.x,leg.ankle.y-baseline.y):0;
-     const extension=baseline&&sampleDt<=450?leg.angle-baseline.angle:0;
+     const lift=baseline&&sampleDt<=480?(baseline.y-leg.ankle.y):0;
+     const travel=baseline&&sampleDt<=480?Math.hypot(leg.ankle.x-baseline.x,leg.ankle.y-baseline.y):0;
+     const extension=baseline&&sampleDt<=480?leg.angle-baseline.angle:0;
+     const raised=leg.ankle.y<leg.hip.y+.035;
+     const movingFoot=sampleDt>0&&sampleDt<=480&&travel>.018&&lift>.006;
+     const extendingLeg=leg.angle>112&&extension>5;
+     if(raised&&movingFoot&&(extendingLeg||leg.angle>148))legMotionCandidate=true;
      if($('targetMode').value==='bag'){
       if(!bagTarget)continue;
-      // Evaluate movement over a short multi-frame window; single-frame ankle deltas
-      // are too small at mobile inference rates and caused valid kicks to be missed.
-      const relaxedKick=leg.angle>122&&leg.ankle.y<leg.hip.y+.015&&lift>.012&&travel>.025&&extension>10;
-      if(!relaxedKick)continue;
-      const marginX=Math.max(.035,bagTarget.w*.12),marginY=Math.max(.025,bagTarget.h*.06);
+      const kickMotion=leg.angle>116&&raised&&lift>.006&&travel>.018&&(extension>5||leg.angle>150);
+      if(!kickMotion)continue;
+      const marginX=Math.max(.05,bagTarget.w*.18),marginY=Math.max(.04,bagTarget.h*.1);
       const near=(p)=>!!p&&p.x>=bagTarget.x-marginX&&p.x<=bagTarget.x+bagTarget.w+marginX&&p.y>=bagTarget.y-marginY&&p.y<=bagTarget.y+bagTarget.h+marginY;
       const inside=near(leg.ankle);
-      const oldInside=old&&near(old);
       const cx=bagTarget.x+bagTarget.w/2,cy=bagTarget.y+bagTarget.h/2;
-      const movingToward=old?Math.hypot(leg.ankle.x-cx,leg.ankle.y-cy)<=Math.hypot(old.x-cx,old.y-cy)+.012:true;
+      const movingToward=Math.hypot(leg.ankle.x-cx,leg.ankle.y-cy)<=Math.hypot(baseline.x-cx,baseline.y-cy)+.025;
       if(inside&&movingToward){
        const headBoundary=bagTarget.y+bagTarget.h*.15;
        const hitHead=leg.ankle.y<=headBoundary;
-       strike={kind:'kick',height:hitHead?'head':'body',description:hitHead?'ضربه تخمینی به بخش سر کیسه (۱۵٪)':'ضربه تخمینی به بخش تنه کیسه (۸۵٪)'};
+       strike={kind:'kick',height:hitHead?'head':'body',description:hitHead?'ضربه پا به ناحیه سر کیسه (تخمینی)':'ضربه پا به ناحیه تنه کیسه (تخمینی)'};
        break;
       }
      }else{
-      const deliberateKick=leg.angle>128&&leg.ankle.y<leg.hip.y+.005&&lift>.018&&travel>.035&&extension>12;
+      const deliberateKick=leg.angle>116&&raised&&lift>.006&&travel>.018&&(extension>5||leg.angle>150);
       if(!deliberateKick)continue;
       strike={kind:'kick',height:leg.ankle.y<pose.shouldersY-.08?'head':'body',description:'ضربه پا در هوا'};
       break;
      }
     }
-    // Punch detection: require a visible wrist moving outward with clear elbow-to-wrist extension.
-    // In bag mode, also require the fist landmark to approach the calibrated target zone.
-    if(!strike){
+    // Punch detection is deliberately skipped during a kick-like leg movement:
+    // this prevents guard-arm counterbalance from stealing the kick classification.
+    // In bag mode, a fist must also approach the calibrated target zone.
+    if(!strike&&!legMotionCandidate){
      for(const arm of pose.arms){
       const old=prev?.wrists?.[arm.side];
       if(!old||dt<=0||dt>420)continue;
