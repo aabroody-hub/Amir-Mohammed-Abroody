@@ -9,6 +9,7 @@ on:
       - "world-war/app.js"
       - "world-war/sw.js"
       - "world-war/manifest.webmanifest"
+      - "world-war/icon.svg"
       - "world-war/package.json"
       - "world-war/capacitor.config.json"
       - "world-war/scripts/**"
@@ -45,12 +46,17 @@ jobs:
           node --check api/index.mjs
           node --check economy/index.mjs
           node --check construction/index.mjs
+          node --check ai/index.mjs
+          node --check trade/index.mjs
+          node --check scripts/configure-android.mjs
       - name: Build web app
         run: npm run build
       - name: Generate Android project
         run: npx cap add android
       - name: Sync Capacitor
         run: npx cap sync android
+      - name: Configure native app icon
+        run: node scripts/configure-android.mjs
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
         with:
