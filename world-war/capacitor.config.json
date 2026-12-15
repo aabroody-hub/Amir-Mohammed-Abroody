@@ -3,6 +3,11 @@
   "appName": "WORLD WAR",
   "webDir": "dist",
   "server": {
-    "androidScheme": "http"
+    "url": "https://br-nameless-mountain-bg4i8t85-wwapi.compute.c-9.eu-central-1.aws.neon.tech/",
+    "cleartext": false,
+    "androidScheme": "https",
+    "allowNavigation": [
+      "br-nameless-mountain-bg4i8t85-wwapi.compute.c-9.eu-central-1.aws.neon.tech"
+    ]
   }
 }
