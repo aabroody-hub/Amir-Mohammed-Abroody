@@ -23,6 +23,7 @@ Each country has one signature resource and a wider natural-resource profile. No
 - [x] Expanded building catalog (40 types) and 22 building-to-resource production rules, including cold storage, silos and fuel tanks.
 - [x] FIFO resource batches, perishable expiry, cold-chain protection and minute-based construction/training completion worker.
 - [x] Five military branches, training levels and workforce/treasury-checked recruitment pipeline.
+- [x] Five-minute AI commander decision cycle with distinct diplomatic, industrial, defensive and expansionist personalities, plus ten-minute public statements and world-event feed.
 - [x] Role-based admin schema, one-country-per-player constraint, one-time owner claim token, specialist admin assignment, player command queue, event log and idempotent system-job records.
 - [x] Neon API deployed: health, world/roster, Better Auth proxy, player profile, country selection, country overview, building catalog, construction request, owner-only world start and AI slot initialization.
 - [x] Hourly economy worker deployed with an hourly UTC trigger; it only advances a world whose status is running.
