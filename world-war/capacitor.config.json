@@ -1,0 +1,8 @@
+{
+  "appId": "com.abroody.worldwar",
+  "appName": "WORLD WAR",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http"
+  }
+}
