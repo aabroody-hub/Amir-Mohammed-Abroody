@@ -29,7 +29,7 @@ Each country has one signature resource and a wider natural-resource profile. No
 - [x] Client UI connected to the API; commander sign-in/sign-up, country roster, country overview, resource inventory, storage status and construction queue added.
 - [x] Initial procedural 3D national terrain scene with one-finger orbit, two-finger pan/zoom, keyboard camera movement, roads, trees and starter building models.
 - [x] Interactive 3D Earth with borders and click targets for the 30 selected country slots.
-- [x] Capacitor Android project configuration and GitHub Actions APK pipeline; first debug APK build passed. Newer builds are running against the latest UI updates.
+- [x] Capacitor Android project configuration points to the hosted same-origin game shell; GitHub Actions builds a debug APK. Web UI updates can ship server-side without reinstalling the Android shell.
 - [x] Live GitHub Actions smoke test for API health, world record and 30-country roster.
 - [ ] Full browser test of Better Auth sign-up/sign-in and player account flow.
 - [ ] Assign the owner's authenticated account to the owner role; this requires the owner to create/sign in to the account first.
@@ -41,9 +41,9 @@ Each country has one signature resource and a wider natural-resource profile. No
 - [ ] End-to-end testing, security review, deployment hardening and Android APK packaging.
 
 ## Architecture
-- Client: HTML/CSS/JavaScript, Three.js and ThreeGlobe; mobile-first and Persian RTL.
+- Client: HTML/CSS/JavaScript, Three.js and ThreeGlobe; mobile-first and Persian RTL, served from the same Neon origin as the API so web-game updates can be published without reinstalling the Android shell.
 - Database/Auth: Neon Postgres and Managed Better Auth.
-- API: Neon Function `wwapi`.
+- API + hosted game shell: Neon Function `wwapi` serves the app assets and API from one HTTPS origin, keeping Better Auth cookies first-party and enabling web-content updates without APK replacement.
 - Scheduled economy: Neon Function `econ`, hourly UTC trigger.
 - Construction completion: Neon Function `build`, minute UTC trigger.
 - Source branch: `world-war`.
