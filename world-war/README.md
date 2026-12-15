@@ -5,8 +5,8 @@ This is an independent game workspace. It does not modify or reuse the legacy WO
 ## Confirmed game rules
 - 30 country slots; minimum 5 human commanders before the owner can start the world.
 - Every country has one commander. After launch, every unclaimed slot is filled by an active AI commander.
-- Each country starts with 500,000 people, $100,000,000 treasury, housing, government headquarters and a basic factory.
-- Economy advances in hourly cycles; construction, diplomacy and military movement are intended to operate in real time.
+- Each country starts with 500,000 people, $100,000,000 starting capital, housing, government headquarters and a basic factory.
+- Economy advances in hourly cycles; construction completion is processed every minute.
 - Global trade uses timed shipments, route disruption and optional cargo insurance.
 - Player/AI banks and insurers, reinsurance, a global insurance guarantee fund and national deposit guarantee funds.
 - Owner account has full authority. Three specialist admin roles are limited to their own scopes. Players have no admin access.
@@ -18,17 +18,18 @@ Each country has one signature resource and a wider natural-resource profile. No
 
 ## Implementation status (2026-12-15)
 - [x] Independent Git branch and mobile-first Persian RTL shell.
-- [x] Neon project/database inspected; 30 country slots and 29-resource catalog confirmed.
-- [x] Baseline economy, starter buildings, population-health and storage rows initialized for all 30 slots.
-- [x] Country roster and natural-resource profiles seeded (30 unique country codes; 870 country/resource profile rows).
-- [x] Role-based admin schema, player command queue, game event log and system job idempotency table created.
-- [x] Backend API function deployed (health, world status, roster, session-backed player profile, country selection and owner-only world start).
-- [x] Hourly economy worker deployed and scheduled on the hour (UTC); it only advances a world whose status is running.
-- [x] Client UI connected to API endpoints; commander sign-in/sign-up and country selection screens added.
+- [x] Neon database initialized with 30 countries, 29 resources and 870 natural-resource profile rows.
+- [x] Baseline population, treasury, starter buildings, initial food stock, health profiles and limited storage initialized for all 30 countries.
+- [x] Expanded building catalog (36 types) and 22 building-to-resource production rules.
+- [x] Role-based admin schema, one-country-per-player constraint, player command queue, event log and idempotent system-job records.
+- [x] Neon API deployed: health, world/roster, Better Auth proxy, player profile, country selection, country overview, building catalog, construction request, owner-only world start and AI slot initialization.
+- [x] Hourly economy worker deployed with an hourly UTC trigger; it only advances a world whose status is running.
+- [x] Construction completion worker deployed with a minute-based trigger.
+- [x] Client UI connected to the API; commander sign-in/sign-up, country roster, country overview, resource inventory and construction queue added.
 - [ ] Live HTTP/browser test of the deployed API and Better Auth proxy.
 - [ ] Assign the owner's authenticated account to the owner role; this requires the owner to create/sign in to the account first.
 - [ ] Specialist admin invitations and scoped permissions.
-- [ ] Full construction/workforce/resource simulation and AI commander decision loops.
+- [ ] Complete workforce allocation, production chains, power, storage capacity/decay and AI economic decision loops.
 - [ ] Trade contracts, logistics, diplomacy, intelligence, military training and combat systems.
 - [ ] Banking, insurance, reinsurance and guarantee-fund operations.
 - [ ] High-fidelity 3D country terrain, cities, buildings, units, camera controls, animation and mobile optimization.
@@ -39,10 +40,11 @@ Each country has one signature resource and a wider natural-resource profile. No
 - Database/Auth: Neon Postgres and Managed Better Auth.
 - API: Neon Function `wwapi`.
 - Scheduled economy: Neon Function `econ`, hourly UTC trigger.
+- Construction completion: Neon Function `build`, minute UTC trigger.
 - Source branch: `world-war`.
 
 ## Graphics direction
 The intended target is a realistic, cinematic 3D strategy/action game: satellite-style Earth globe, atmospheric lighting, detailed terrain, physically scaled cities and military installations, animated units, realistic materials, shadows and mobile-adaptive quality settings. The current globe/HUD is an early visual foundation, not the final 3D game world.
 
 ## Build order
-Continue implementing secure owner/admin access, then country simulation, AI, logistics and military gameplay. Complete the high-fidelity 3D world and mobile performance pass before producing the Android release. Never label the project a final release until these systems pass tests.
+Continue implementing secure owner/admin access, then full country simulation, AI, logistics and military gameplay. Complete the high-fidelity 3D world and mobile performance pass before producing the Android release. Never label the project a final release until these systems pass tests.
