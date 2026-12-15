@@ -1,7 +1,7 @@
 // WORLD WAR API — Neon SQL-over-HTTP transport (no external runtime packages).
 const DB=process.env.DATABASE_URL,SQL_URL="https://"+new URL(DB).hostname+"/sql";
 const AUTH="https://ep-lingering-brook-bg1ejvie.neonauth.c-9.eu-central-1.aws.neon.tech/worldwar/auth";
-const ALLOW=new Set(["https://aabroody-hub.github.io","http://localhost:5173","http://localhost:4173"]);
+const ALLOW=new Set(["https://aabroody-hub.github.io","http://localhost:5173","http://localhost:4173","http://localhost","https://localhost","capacitor://localhost"]);
 const json=(v,s=200,h={})=>new Response(JSON.stringify(v),{status:s,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...h}});
 function cors(req,h={}){const o=req.headers.get("origin"),x={vary:"Origin",...h};if(o&&ALLOW.has(o)){x["access-control-allow-origin"]=o;x["access-control-allow-credentials"]="true";x["access-control-allow-headers"]="content-type,authorization";x["access-control-allow-methods"]="GET,POST,OPTIONS";}return x;}
 function mapRows(r){return(r.rows||[]).map(a=>Array.isArray(a)?Object.fromEntries((r.fields||[]).map((f,i)=>[f.name,a[i]])):a);}
