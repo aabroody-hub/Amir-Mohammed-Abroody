@@ -1,1 +1,19 @@
-{"name":"WORLD WAR","short_name":"WORLD WAR","lang":"fa","dir":"rtl","start_url":"./","display":"standalone","background_color":"#07111b","theme_color":"#07111b","description":"بازی راهبردی جهانی WORLD WAR"}
+{
+  "name": "WORLD WAR",
+  "short_name": "WORLD WAR",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#07111b",
+  "theme_color": "#07111b",
+  "description": "بازی راهبردی جهانی WORLD WAR",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
