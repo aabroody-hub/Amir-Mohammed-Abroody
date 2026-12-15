@@ -15,6 +15,9 @@ on:
       - ".github/workflows/world-war-android.yml"
 permissions:
   contents: read
+concurrency:
+  group: world-war-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android-debug:
     runs-on: ubuntu-latest
@@ -48,11 +51,20 @@ jobs:
         run: npx cap add android
       - name: Sync Capacitor
         run: npx cap sync android
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('world-war/package.json') }}-v1
+          restore-keys: |
+            gradle-${{ runner.os }}-
       - name: Build debug APK
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug
+          for attempt in 1 2 3; do ./gradlew assembleDebug && break || { if [ "$attempt" -eq 3 ]; then exit 1; fi; echo "Gradle download throttled; retrying in 25 seconds"; sleep 25; }; done
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
