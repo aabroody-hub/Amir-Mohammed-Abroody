@@ -27,9 +27,11 @@ Each country has one signature resource and a wider natural-resource profile. No
 - [x] Hourly economy worker deployed with an hourly UTC trigger; it only advances a world whose status is running.
 - [x] Construction completion worker deployed with a minute-based trigger.
 - [x] Client UI connected to the API; commander sign-in/sign-up, country roster, country overview, resource inventory, storage status and construction queue added.
-- [x] Initial procedural 3D national terrain scene with touch orbit/zoom, roads, trees and starter building models.
+- [x] Initial procedural 3D national terrain scene with one-finger orbit, two-finger pan/zoom, keyboard camera movement, roads, trees and starter building models.
+- [x] Interactive 3D Earth with borders and click targets for the 30 selected country slots.
 - [x] Capacitor Android project configuration and GitHub Actions APK pipeline; first debug APK build passed. Newer builds are running against the latest UI updates.
-- [ ] Live HTTP/browser test of the deployed API and Better Auth proxy.
+- [x] Live GitHub Actions smoke test for API health, world record and 30-country roster.
+- [ ] Full browser test of Better Auth sign-up/sign-in and player account flow.
 - [ ] Assign the owner's authenticated account to the owner role; this requires the owner to create/sign in to the account first.
 - [ ] Specialist admin invitations and scoped permissions.
 - [ ] Complete workforce allocation, production chains, power, storage capacity/decay and AI economic decision loops.
