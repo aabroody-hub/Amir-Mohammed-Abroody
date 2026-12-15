@@ -4,7 +4,14 @@ on:
   push:
     branches: [world-war]
     paths:
-      - "world-war/**"
+      - "world-war/index.html"
+      - "world-war/styles.css"
+      - "world-war/app.js"
+      - "world-war/sw.js"
+      - "world-war/manifest.webmanifest"
+      - "world-war/package.json"
+      - "world-war/capacitor.config.json"
+      - "world-war/scripts/**"
       - ".github/workflows/world-war-android.yml"
 permissions:
   contents: read
