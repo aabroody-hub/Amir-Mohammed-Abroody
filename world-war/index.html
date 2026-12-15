@@ -3,12 +3,47 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#07111b"><meta name="description" content="WORLD WAR — بازی راهبردی جهانی"><link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./styles.css"><title>WORLD WAR</title>
 </head>
-<body><div class="app-shell">
-<header class="topbar"><div class="brand"><span class="brand-mark">W</span><div><strong>WORLD WAR</strong><small>GLOBAL STRATEGY SYSTEM</small></div></div><div class="world-status"><i></i><span>جهان در انتظار فرمان آغاز</span></div><button class="icon-button" id="menuButton" aria-label="منو">☰</button></header>
+<body>
+<div class="app-shell">
+<header class="topbar">
+ <div class="brand"><span class="brand-mark">W</span><div><strong>WORLD WAR</strong><small>GLOBAL STRATEGY SYSTEM</small></div></div>
+ <div class="world-status"><i id="statusLight"></i><span id="worldStatus">اتصال به مرکز فرماندهی...</span></div>
+ <div class="top-actions"><span id="commanderName" class="commander-name">فرمانده مهمان</span><button class="outline-button" id="authButton">ورود / ثبت‌نام</button><button class="icon-button" id="menuButton" aria-label="منو">☰</button></div>
+</header>
 <main>
-<section class="hero"><div class="hero-copy"><span class="eyebrow">TACTICAL WORLD SIMULATION</span><h1>جهان در آستانه<br><em>یک نظم تازه</em></h1><p>۳۰ جایگاه کشور · فرماندهان واقعی و هوش مصنوعی · اقتصاد و دیپلماسی زنده</p><div class="hero-actions"><button class="primary" id="exploreButton">مشاهده نقشه جهان</button><span class="muted">نسخه توسعه — محیط آزمایشی</span></div></div><div class="globe-wrap"><div class="globe-halo"></div><div id="globe" aria-label="نمای کره زمین سه‌بعدی"></div><div class="globe-caption"><b>EARTH COMMAND</b><span>WORLD MAP / 3D VIEW</span></div></div></section>
-<section class="metrics"><article><span>ظرفیت جهان</span><b>۳۰ <small>کشور</small></b></article><article><span>حداقل شروع</span><b>۵ <small>فرمانده واقعی</small></b></article><article><span>چرخه اقتصاد</span><b>۶۰ <small>دقیقه</small></b></article><article><span>وضعیت سرور</span><b class="pending">در حال آماده‌سازی</b></article></section>
-<section class="section-head"><div><span class="eyebrow">COMMAND CENTER</span><h2>مرکز فرماندهی جهان</h2></div><span class="live-tag">DEVELOPMENT BUILD</span></section>
-<section class="dashboard"><article class="panel world-panel"><div class="panel-head"><h3>جایگاه‌های کشور</h3><span>۳۰ SLOT</span></div><div class="slot-grid" id="slotGrid"></div><p class="panel-note">فهرست کشورها و پرچم‌ها پس از نهایی‌سازی فهرست ۳۰ کشور وارد می‌شود.</p></article><article class="panel"><div class="panel-head"><h3>سامانه‌های بازی</h3><span>CORE SYSTEMS</span></div><ul class="systems"><li><i></i>اقتصاد و منابع جهانی</li><li><i></i>شهرسازی و زیرساخت</li><li><i></i>ارتش و فرماندهی</li><li><i></i>دیپلماسی و اطلاعات</li><li><i></i>بانکداری و بیمه جهانی</li></ul></article></section>
-</main><footer><span>WORLD WAR</span><span>INDEPENDENT PROJECT · BUILD 0.1.0</span></footer></div>
-<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script><script src="https://unpkg.com/three-globe"></script><script src="./app.js"></script></body></html>
+<section class="hero">
+ <div class="hero-copy"><span class="eyebrow">TACTICAL WORLD SIMULATION</span><h1>جهان در آستانه<br><em>یک نظم تازه</em></h1>
+ <p>۳۰ کشور مستقل · فرماندهان انسانی و هوش مصنوعی · اقتصاد جهانی · ارتش و دیپلماسی زنده</p>
+ <div class="hero-actions"><button class="primary" id="exploreButton">ورود به نقشه فرماندهی</button><span class="muted">BUILD 0.2 · REALTIME WORLD</span></div>
+ <div class="hero-proof"><span><b>30</b> کشور</span><span><b>29</b> منبع جهانی</span><span><b>60m</b> چرخه اقتصاد</span></div>
+ </div>
+ <div class="globe-wrap"><div class="globe-halo"></div><div id="globe" aria-label="کره زمین سه‌بعدی تعاملی"></div><div class="globe-caption"><b>EARTH COMMAND</b><span>TACTICAL GLOBAL VIEW</span></div><div class="orbit-label orbit-one">GLOBAL NETWORK</div><div class="orbit-label orbit-two">30 NATIONS / ONE WORLD</div></div>
+</section>
+<section class="metrics">
+ <article><span>ظرفیت جهان</span><b>۳۰ <small>کشور</small></b></article>
+ <article><span>حداقل شروع</span><b>۵ <small>فرمانده واقعی</small></b></article>
+ <article><span>چرخه اقتصاد</span><b>۶۰ <small>دقیقه</small></b></article>
+ <article><span>وضعیت سرور</span><b id="serverStatus" class="pending">در حال بررسی</b></article>
+</section>
+<section class="section-head"><div><span class="eyebrow">COMMAND CENTER</span><h2>انتخاب کشور و وضعیت جهان</h2></div><span class="live-tag">WORLD STATUS</span></section>
+<section class="dashboard">
+ <article class="panel world-panel"><div class="panel-head"><h3>۳۰ کشور قابل انتخاب</h3><span id="countryCount">در حال بارگذاری</span></div><div class="slot-grid" id="slotGrid"></div><p class="panel-note">هر فرمانده فقط یک کشور انتخاب می‌کند. جایگاه‌های انتخاب‌نشده پس از آغاز جهان به فرماندهان هوش مصنوعی سپرده می‌شوند.</p></article>
+ <article class="panel side-panel"><div class="panel-head"><h3>سامانه‌های راهبردی</h3><span>CORE SYSTEMS</span></div><ul class="systems"><li><i></i>اقتصاد و منابع جهانی</li><li><i></i>شهرسازی و زیرساخت</li><li><i></i>ارتش و فرماندهی</li><li><i></i>دیپلماسی و اطلاعات</li><li><i></i>بانکداری و بیمه جهانی</li><li><i></i>حمل‌ونقل و زنجیره تأمین</li></ul>
+ <div class="world-summary"><div><span>فرماندهان واقعی</span><b id="humanCount">۰</b></div><div><span>فرماندهان هوش مصنوعی</span><b id="aiCount">۰</b></div></div>
+ <div id="playerPanel" class="player-panel"><span>برای انتخاب کشور وارد حساب شو.</span><button class="secondary" id="chooseHint">ورود به حساب فرمانده</button></div>
+ </article>
+</section>
+</main>
+<footer><span>WORLD WAR</span><span>INDEPENDENT PROJECT · BUILD 0.2.0</span><span>DEVELOPED FOR MOBILE</span></footer>
+</div>
+<div class="modal-backdrop" id="authModal" hidden>
+ <section class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <button class="modal-close" id="closeAuth" aria-label="بستن">×</button><span class="eyebrow">COMMANDER ACCESS</span><h2 id="authTitle">ورود به مرکز فرماندهی</h2><p>حساب فرماندهی خود را بساز یا وارد شو.</p>
+  <div class="auth-tabs"><button class="active" data-mode="signin">ورود</button><button data-mode="signup">ثبت‌نام</button></div>
+  <form id="authForm"><label id="nameLabel" hidden>نام فرمانده<input id="authName" autocomplete="name" placeholder="نام نمایشی"></label><label>ایمیل<input id="authEmail" type="email" autocomplete="email" required placeholder="name@example.com"></label><label>رمز عبور<input id="authPassword" type="password" autocomplete="current-password" required minlength="8" placeholder="حداقل ۸ کاراکتر"></label><button class="primary submit-auth" id="submitAuth" type="submit">ورود امن</button><p class="auth-message" id="authMessage" aria-live="polite"></p></form>
+  <small class="modal-foot">اطلاعات ورود با اتصال امن احراز هویت مدیریت می‌شود.</small>
+ </section>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script><script src="https://unpkg.com/three-globe"></script><script src="./app.js"></script>
+</body></html>
