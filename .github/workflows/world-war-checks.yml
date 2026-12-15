@@ -1,0 +1,26 @@
+name: WORLD WAR Code Checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [world-war]
+    paths:
+      - "world-war/**/*.js"
+      - "world-war/**/*.mjs"
+      - ".github/workflows/world-war-checks.yml"
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check application and backend syntax
+        run: |
+          node --check world-war/app.js
+          node --check world-war/scripts/build.mjs
+          node --check world-war/api/index.mjs
+          node --check world-war/economy/index.mjs
+          node --check world-war/construction/index.mjs
