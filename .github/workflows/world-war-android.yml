@@ -35,6 +35,13 @@ jobs:
           java-version: "21"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Validate JavaScript syntax
+        run: |
+          node --check app.js
+          node --check scripts/build.mjs
+          node --check api/index.mjs
+          node --check economy/index.mjs
+          node --check construction/index.mjs
       - name: Build web app
         run: npm run build
       - name: Generate Android project
