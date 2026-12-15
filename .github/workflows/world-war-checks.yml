@@ -24,3 +24,6 @@ jobs:
           node --check world-war/api/index.mjs
           node --check world-war/economy/index.mjs
           node --check world-war/construction/index.mjs
+      - name: Smoke test deployed Neon API
+        run: |
+          node --input-type=module -e 'const r=await fetch("https://br-nameless-mountain-bg4i8t85-wwapi.compute.c-9.eu-central-1.aws.neon.tech/health"); const d=await r.json(); if(!r.ok || d.ok!==true) throw new Error(JSON.stringify(d)); console.log("WORLD WAR API health check passed.");'
