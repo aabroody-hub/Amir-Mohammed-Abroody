@@ -43,6 +43,15 @@
   <article class="panel"><div class="panel-head"><h3>ساخت‌وساز و توسعه</h3><span>BUILD QUEUE</span></div><label class="build-label">ساختمان موردنظر<select id="buildingSelect"></select></label><button class="primary build-button" id="buildButton">شروع ساخت‌وساز</button><p class="panel-note">هر پروژه مستقل است؛ می‌توانی چند پروژه را هم‌زمان اجرا کنی. تکمیل ساختمان‌ها به‌صورت خودکار انجام می‌شود.</p><div id="projectList" class="project-list"></div><div class="panel-divider"></div><div class="panel-head"><h3>زیرساخت‌های فعال</h3><span>BUILT ASSETS</span></div><div id="buildingList" class="building-list"></div></article>
  </div>
 </section>
+<section id="adminPanel" class="admin-panel" hidden>
+ <div class="section-head"><div><span class="eyebrow">OWNER CONTROL PLANE</span><h2>پنل مدیریت جهان</h2></div><span class="live-tag" id="adminRoleLabel">ADMIN</span></div>
+ <div class="country-stats" id="adminStats"></div>
+ <div class="dashboard">
+  <article class="panel"><div class="panel-head"><h3>کنترل وضعیت جهان</h3><span>WORLD CONTROL</span></div><div id="ownerControls" class="owner-controls"><button class="primary" id="startWorld">آغاز جهان</button><button class="secondary" id="pauseWorld">توقف جهان</button><button class="secondary" id="resumeWorld">ادامه جهان</button></div><p class="panel-note">آغاز جهان فقط با حداقل پنج فرمانده واقعی و فرمان مالک اصلی امکان‌پذیر است.</p></article>
+  <article class="panel"><div class="panel-head"><h3>مدیران تخصصی</h3><span>ADMIN ROLES</span></div><div id="adminRoster" class="admin-roster"></div><form id="adminInviteForm" class="admin-invite"><label>ایمیل حساب مدیر<input id="adminEmail" type="email" required placeholder="admin@example.com"></label><label>حوزه مسئولیت<select id="adminRole"><option value="economy">مدیر اقتصاد</option><option value="military">مدیر نظامی</option><option value="diplomacy">مدیر دیپلماسی</option></select></label><button class="secondary" type="submit">تخصیص نقش مدیر</button><p id="adminInviteMessage" class="auth-message"></p></form></article>
+ </div>
+ <article class="panel admin-players-panel"><div class="panel-head"><h3>بازیکنان و فرماندهان</h3><span>PLAYER AUDIT</span></div><div id="adminPlayers" class="admin-players"></div></article>
+</section>
 </main>
 <footer><span>WORLD WAR</span><span>INDEPENDENT PROJECT · BUILD 0.2.0</span><span>DEVELOPED FOR MOBILE</span></footer>
 </div>
