@@ -24,6 +24,24 @@ let speechQueue=Promise.resolve(),voiceList=[];
 function refreshVoices(){try{voiceList=window.speechSynthesis?.getVoices?.()||[]}catch(e){voiceList=[]}return voiceList}
 if('speechSynthesis'in window){refreshVoices();speechSynthesis.onvoiceschanged=refreshVoices}
 function speak(t){if(!$('voice').checked)return;try{
+ const phrase=String(t);
+ let clip=null;
+ if(/استراحت/.test(phrase)) clip='rest';
+ else if(/مکث/.test(phrase)) clip='pause';
+ else if(/ادامه/.test(phrase)) clip='resume';
+ else if(/پایان|تمام شد/.test(phrase)) clip=phrase.includes('زمان تایمر')?'timerend':'finish';
+ else if(/سه، دو، یک/.test(phrase)) clip='countdown';
+ else if(/شروع/.test(phrase)) clip='start';
+ if(clip){
+   const audio=new Audio('./sounds/'+clip+'.mp3');
+   audio.preload='auto';
+   audio.play().then(()=>status('راوی فارسی در حال پخش است.')).catch(()=>nativeSpeakFallback(phrase));
+   return;
+ }
+ nativeSpeakFallback(phrase);
+ }catch(e){status('پخش صدای فارسی انجام نشد.')}
+}
+function nativeSpeakFallback(t){try{
  const native=window.TigerNativeTTS;
  if(native&&typeof native.speak==='function'){
    if(native.isReady&&native.isReady()){native.speak(String(t));return}
