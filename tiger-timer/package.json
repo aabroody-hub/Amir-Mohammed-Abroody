@@ -1,0 +1,17 @@
+{
+  "name": "tiger-timer-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TIGER TIMER Android app",
+  "scripts": {
+    "build": "echo Web assets ready",
+    "android": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}
