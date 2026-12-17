@@ -25,41 +25,89 @@ await fs.writeFile(path.join(values,'ic_launcher_background.xml'),'<?xml version
 const javaDir=path.join(root,'android/app/src/main/java/com/abroody/tigertimer'); await fs.mkdir(javaDir,{recursive:true});
 const java=`package com.abroody.tigertimer;
 import android.os.Bundle;
+import android.content.Intent;
 import android.speech.tts.TextToSpeech;
 import android.webkit.JavascriptInterface;
 import com.getcapacitor.BridgeActivity;
 import java.util.Locale;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class MainActivity extends BridgeActivity {
   private TextToSpeech tigerTts;
-  private boolean ttsReady = false;
-  private String pendingText = null;
+  private volatile boolean ttsReady = false;
+  private final ConcurrentLinkedQueue<String> pending = new ConcurrentLinkedQueue<>();
+  private final Object ttsLock = new Object();
+
   @Override public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    getBridge().getWebView().addJavascriptInterface(new TtsBridge(), "TigerNativeTTS");
     tigerTts = new TextToSpeech(this, status -> {
       if (status == TextToSpeech.SUCCESS) {
-        int result = tigerTts.setLanguage(Locale.forLanguageTag("fa-IR"));
-        ttsReady = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED;
-        if (pendingText != null) speakNow(pendingText);
+        int result = tigerTts.setLanguage(new Locale("fa", "IR"));
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+          result = tigerTts.setLanguage(new Locale("fa"));
+        }
+        ttsReady = result >= TextToSpeech.LANG_AVAILABLE;
+        if (ttsReady) drainQueue();
+        notifyWebReady();
+      } else {
+        ttsReady = false;
+        notifyWebReady();
       }
     });
-    getBridge().getWebView().addJavascriptInterface(new Object() {
-      @JavascriptInterface public void speak(String text) {
-        runOnUiThread(() -> { pendingText = text; if (ttsReady) speakNow(text); });
+  }
+
+  private void notifyWebReady() {
+    runOnUiThread(() -> {
+      if (getBridge() != null && getBridge().getWebView() != null) {
+        getBridge().getWebView().evaluateJavascript(
+          "window.dispatchEvent(new CustomEvent('tiger-tts-ready',{detail:{ready:" + ttsReady + "}}))", null);
       }
-      @JavascriptInterface public boolean isReady() { return ttsReady; }
-    }, "TigerNativeTTS");
+    });
   }
+
+  private void drainQueue() {
+    String text;
+    while (ttsReady && (text = pending.poll()) != null) speakNow(text);
+  }
+
   private void speakNow(String text) {
-    if (tigerTts == null || text == null) return;
+    if (tigerTts == null || text == null || text.trim().isEmpty()) return;
     tigerTts.setSpeechRate(0.9f);
-    tigerTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tiger-" + System.currentTimeMillis());
-    pendingText = null;
+    tigerTts.speak(text, TextToSpeech.QUEUE_ADD, null, "tiger-" + System.nanoTime());
   }
+
+  private class TtsBridge {
+    @JavascriptInterface public boolean isReady() { return ttsReady; }
+    @JavascriptInterface public void speak(String text) {
+      if (text == null) return;
+      runOnUiThread(() -> {
+        if (ttsReady) speakNow(text);
+        else pending.offer(text);
+      });
+    }
+    @JavascriptInterface public void installVoiceData() {
+      runOnUiThread(() -> {
+        try {
+          Intent intent = new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
+          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+          startActivity(intent);
+        } catch (Exception e) {
+          try {
+            Intent settings = new Intent("com.android.settings.TTS_SETTINGS");
+            settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(settings);
+          } catch (Exception ignored) {}
+        }
+      });
+    }
+  }
+
   @Override public void onDestroy() {
     if (tigerTts != null) { tigerTts.stop(); tigerTts.shutdown(); }
     super.onDestroy();
   }
 }`;
+
 await fs.writeFile(path.join(javaDir,'MainActivity.java'),java);
 console.log('TIGER TIMER launcher icons and native Android Persian TTS bridge prepared.');
