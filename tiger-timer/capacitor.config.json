@@ -1,0 +1,10 @@
+{
+  "appId": "com.abroody.tigertimer",
+  "appName": "TIGER TIMER",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
