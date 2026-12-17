@@ -56,7 +56,7 @@ public class MainActivity extends BridgeActivity {
     tigerTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tiger-" + System.currentTimeMillis());
     pendingText = null;
   }
-  @Override protected void onDestroy() {
+  @Override public void onDestroy() {
     if (tigerTts != null) { tigerTts.stop(); tigerTts.shutdown(); }
     super.onDestroy();
   }
