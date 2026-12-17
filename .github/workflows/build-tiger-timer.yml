@@ -28,6 +28,18 @@ jobs:
       - name: Prepare branded icon, splash screen, and native Persian voice bridge
         working-directory: tiger-timer
         run: node prepare-android.mjs
+      - name: Bundle offline Persian narrator audio
+        working-directory: tiger-timer
+        run: |
+          mkdir -p www/sounds
+          curl -fL 'https://media.pixverse.ai/pixverse/audio/tts/441166351161916.mp3' -o www/sounds/start.mp3
+          curl -fL 'https://media.pixverse.ai/pixverse/audio/tts/441166356728330.mp3' -o www/sounds/rest.mp3
+          curl -fL 'https://media.pixverse.ai/pixverse/audio/tts/441166362465625.mp3' -o www/sounds/finish.mp3
+          curl -fL 'https://media.pixverse.ai/pixverse/audio/tts/441166368563314.mp3' -o www/sounds/pause.mp3
+          curl -fL 'https://media.pixverse.ai/pixverse/audio/tts/441166374017289.mp3' -o www/sounds/resume.mp3
+          curl -fL 'https://media.pixverse.ai/pixverse/audio/tts/441166379493209.mp3' -o www/sounds/countdown.mp3
+          curl -fL 'https://media.pixverse.ai/pixverse/audio/tts/441166386374498.mp3' -o www/sounds/timerend.mp3
+          test $(find www/sounds -name '*.mp3' | wc -l) -eq 7
       - name: Sync app
         working-directory: tiger-timer
         run: npx cap sync android
