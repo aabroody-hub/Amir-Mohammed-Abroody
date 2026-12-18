@@ -291,11 +291,11 @@ zombies.forEach(z=>{
   rig.leftLeg.joint.rotation.x=Math.max(0,-swing)*.42;rig.rightLeg.joint.rotation.x=Math.max(0,swing)*.42;
   rig.torso.position.y=1.28+Math.abs(swing)*.025+Math.sin(u.idlePhase*2)*.012;rig.torso.rotation.x=-.06-stumble*.5;rig.torso.rotation.z=Math.sin(u.phase*.5)*.025;rig.head.rotation.x=.04+Math.sin(u.phase*.5)*.045;rig.head.rotation.z=Math.sin(u.idlePhase*1.3)*.025;
  }else{
-  u.attack+=dt;const wind=Math.min(1,u.attack/.42);
-  rig.torso.rotation.x=-.18-wind*.16;rig.leftArm.pivot.rotation.x=-1.05-wind*.28;rig.rightArm.pivot.rotation.x=-1.05-wind*.28;
+  u.attack+=dt;const wind=Math.min(1,u.attack/.42),lunge=Math.sin(Math.min(1,u.attack/.72)*Math.PI);
+  rig.torso.rotation.x=-.18-wind*.2-lunge*.08;rig.torso.rotation.y=Math.sin(u.attack*5)*.035;rig.leftArm.pivot.rotation.x=-1.05-wind*.3-lunge*.22;rig.rightArm.pivot.rotation.x=-1.05-wind*.3-lunge*.22;rig.leftArm.joint.rotation.x=-.22-lunge*.28;rig.rightArm.joint.rotation.x=-.22-lunge*.28;
   rig.leftArm.pivot.rotation.z=.38;rig.rightArm.pivot.rotation.z=-.38;
-  rig.leftLeg.pivot.rotation.x=0;rig.rightLeg.pivot.rotation.x=0;
-  if(u.attack>1.45){u.attack=0;rig.torso.rotation.x=.1;hp=Math.max(0,hp-7);$('hp').textContent=hp;if(hp<=0){gameOver=true;msg('در این تلاش زنده نماندی')}}
+  rig.leftLeg.pivot.rotation.x=-lunge*.16;rig.rightLeg.pivot.rotation.x=-lunge*.16;rig.head.rotation.x=.08+wind*.06;
+  if(u.attack>1.45){u.attack=0;rig.torso.rotation.x=.1;rig.torso.rotation.y=0;u.stagger=.18;hp=Math.max(0,hp-7);$('hp').textContent=hp;if(hp<=0){gameOver=true;msg('در این تلاش زنده نماندی')}}
  }
  });
  trees.forEach(t=>{if(!t.userData.harvested){const p=t.userData.windPhase||0;t.rotation.z=(t.userData.windBase||0)+Math.sin(clock.elapsedTime*.55+p)*.006;t.rotation.x=Math.cos(clock.elapsedTime*.42+p)*.004}});
