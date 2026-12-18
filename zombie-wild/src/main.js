@@ -121,7 +121,7 @@ function makeZombie(x,z){
 }
 function killZombie(z){
  if(!z||!z.userData.alive||z.userData.dying)return;
- z.userData.alive=false;z.userData.dying=true;z.userData.deathTime=.62;
+ z.userData.alive=false;z.userData.dying=true;z.userData.deathTime=.78;
  kills++;updateStats();
 }
 function makeHouse(x,z,w=5,d=5){
@@ -280,7 +280,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  if(targetPoint&&Math.hypot(targetPoint.x-player.position.x,targetPoint.z-player.position.z)<2){targetPoint=null;$('objective').textContent='به مقصد رسیدی · محیط را جست‌وجو کن';msg('به مقصد رسیدی')}player.position.x=THREE.MathUtils.clamp(player.position.x,-115,115);player.position.z=THREE.MathUtils.clamp(player.position.z,-115,115);
 zombies.forEach(z=>{
  const u=z.userData,rig=u.rig;
- if(u.dying){u.deathTime=Math.max(0,u.deathTime-dt);const p=1-u.deathTime/.62;z.rotation.z=Math.min(1.42,p*1.65);z.position.y=-p*.22;z.scale.setScalar(Math.max(.82,1-p*.18));if(u.deathTime<=0){scene.remove(z);z.userData.dying=false}return}
+ if(u.dying){u.deathTime=Math.max(0,u.deathTime-dt);const p=THREE.MathUtils.clamp(1-u.deathTime/.78,0,1),fall=THREE.MathUtils.smoothstep(p,0,1);z.rotation.z=Math.min(1.48,fall*1.58);z.rotation.x=Math.sin(p*Math.PI)*.12;z.position.y=-fall*.3;z.scale.setScalar(Math.max(.78,1-fall*.2));rig.leftArm.pivot.rotation.x=-.25-fall*.9;rig.rightArm.pivot.rotation.x=.18+fall*.72;rig.leftArm.pivot.rotation.z=fall*.32;rig.rightArm.pivot.rotation.z=-fall*.28;rig.leftLeg.pivot.rotation.x=fall*.22;rig.rightLeg.pivot.rotation.x=-fall*.18;rig.head.rotation.x=fall*.18;if(u.deathTime<=0){scene.remove(z);z.userData.dying=false}return}
  if(!u.alive)return;
  const d=z.position.distanceTo(player.position),v=player.position.clone().sub(z.position).normalize();
  if(d>1.55){
