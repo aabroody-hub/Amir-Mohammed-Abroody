@@ -14,7 +14,7 @@ function loadAnimatedAsset(group,url,height,initial='Idle'){
   visual.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.userData.isAssetMesh=true;if(/head|skull/i.test(o.name))o.userData.head=true}});
   group.traverse(child=>{if(child.isMesh)child.visible=false});group.add(visual);
   const mixer=new THREE.AnimationMixer(visual),actions={};gltf.animations.forEach(clip=>{actions[clip.name]=mixer.clipAction(clip)});mixer.addEventListener('finished',()=>{if(group.userData.assetAnimation)group.userData.assetAnimation.current=null});
-  const headBone=visual.getObjectByName('Head');if(headBone){const proxy=new THREE.Mesh(new THREE.SphereGeometry(.23,12,10),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false}));proxy.position.set(0,.1,0);proxy.userData.head=true;headBone.add(proxy)}
+  const headBone=visual.getObjectByName('Head');if(headBone){const proxy=new THREE.Mesh(new THREE.SphereGeometry(.23,12,10),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false}));proxy.position.set(0,.1,0);proxy.userData.head=true;proxy.userData.isAssetMesh=true;headBone.add(proxy)}
   group.userData.assetAnimation={mixer,actions,current:null};activeMixers.push(mixer);playAssetAnimation(group,initial,true,.05);
  }).catch(err=>console.warn('Animated asset unavailable; procedural model remains active:',url,err));
 }
