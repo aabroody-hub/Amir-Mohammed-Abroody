@@ -116,6 +116,21 @@ function makeZombie(x,z){
  const shoulderTear=addBox(g,.22,.3,.2,woundMat,-.42,1.58,.015);shoulderTear.rotation.z=.24;
  const exposedRib=addBox(g,.22,.055,.025,bone,.22,1.34,.34);exposedRib.rotation.z=-.12;
  const neckStain=new THREE.Mesh(new THREE.SphereGeometry(.055,8,7),blood);neckStain.position.set(.13,1.78,.13);neckStain.scale.set(1,.7,.35);g.add(neckStain);
+ // Random clothing silhouettes: scavenged vest, torn shoulder pad and head covering.
+ if(Math.random()<.48){
+  const vestMat=mat([0x343d35,0x4a4b3e,0x3e4544][Math.floor(Math.random()*3)]);
+  addBox(g,.16,.58,.11,vestMat,-.19,1.39,.31);addBox(g,.16,.58,.11,vestMat,.19,1.39,.31);
+  addBox(g,.48,.12,.1,vestMat,0,1.67,.31);
+  for(let p=0;p<2;p++)addBox(g,.11,.13,.035,mat(0x252a25),p? .18:-.18,1.28,.39);
+ }
+ if(Math.random()<.3){
+  const hoodMat=mat([0x383c35,0x4a4940,0x303a3b][Math.floor(Math.random()*3)]);
+  const hood=new THREE.Mesh(new THREE.SphereGeometry(.3,12,9,0,Math.PI*2,0,Math.PI*.62),hoodMat);hood.position.set(0,2.1,-.055);hood.scale.set(1.05,1,.92);g.add(hood);
+ }
+ if(Math.random()<.36){
+  const band=mat(0x373a35);addBox(g,.23,.07,.17,band,.0,.98,.12);
+ }
+
  const bodyWidth=.88+Math.random()*.24,bodyHeight=.93+Math.random()*.15;g.scale.set(bodyWidth,bodyHeight,.9+Math.random()*.18);torso.rotation.z=(Math.random()-.5)*.12;head.rotation.z=(Math.random()-.5)*.16;head.rotation.x=(Math.random()-.5)*.1;
  g.position.set(x,0,z);g.userData={alive:true,dying:false,deathTime:0,speed:.82+Math.random()*.68,attack:0,attackPhase:0,phase:Math.random()*6,idlePhase:Math.random()*Math.PI*2,gaitRate:6.1+Math.random()*2.2,hunch:.035+Math.random()*.075,headLean:(Math.random()-.5)*.09,armReach:.9+Math.random()*.25,stagger:0,rig:{torso,head,leftArm,rightArm,leftLeg,rightLeg}};scene.add(g);zombies.push(g)
 }
