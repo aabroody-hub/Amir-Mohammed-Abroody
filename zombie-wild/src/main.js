@@ -63,8 +63,16 @@ const detailTextures={
 function texturedMaterial(color,texture,roughness=0.96,bump=.16){
  return new THREE.MeshStandardMaterial({color,map:texture,bumpMap:texture,bumpScale:bump,roughness});
 }
+
+function makeLeafTexture(){
+ const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d');
+ const grad=ctx.createRadialGradient(64,58,8,64,64,62);grad.addColorStop(0,'#52754a');grad.addColorStop(.58,'#294d32');grad.addColorStop(1,'#142d20');ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);
+ for(let i=0;i<38;i++){const x=Math.random()*128,y=Math.random()*128;ctx.strokeStyle=i%2?'rgba(147,164,103,.18)':'rgba(9,28,17,.22)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+(Math.random()-.5)*18,y+Math.random()*20);ctx.stroke()}
+ const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t;
+}
+const leafTexture=makeLeafTexture();
 function makeTree(x,z){
- const g=new THREE.Group(),bark=texturedMaterial(0xffffff,detailTextures.bark,1,.22),leafMats=[mat(0x183b29),mat(0x234a31),mat(0x315a3b)];
+ const g=new THREE.Group(),bark=texturedMaterial(0xffffff,detailTextures.bark,1,.22),leafMats=[new THREE.MeshStandardMaterial({color:0x9ab18a,map:leafTexture,roughness:1}),new THREE.MeshStandardMaterial({color:0x78966d,map:leafTexture,roughness:1}),new THREE.MeshStandardMaterial({color:0x607f5b,map:leafTexture,roughness:1})];
  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.19,.42,4.7,9),bark);trunk.position.y=2.35;trunk.castShadow=true;trunk.receiveShadow=true;g.add(trunk);
  for(let i=0;i<4;i++){const branch=new THREE.Mesh(new THREE.CylinderGeometry(.07,.14,1.5,6),bark);branch.position.set((i%2?1:-1)*.52,2.3+i*.42,0);branch.rotation.z=(i%2?-.7:.7);g.add(branch)}
  for(let i=0;i<13;i++){const a=i*2.399,r=.35+(i%4)*.26,y=3.2+(i%5)*.62;const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(.95+(i%3)*.17,1),leafMats[i%3]);crown.position.set(Math.cos(a)*r,y,Math.sin(a)*r);crown.scale.set(1.05,.82,1);crown.castShadow=true;g.add(crown)}
@@ -120,8 +128,8 @@ function makeHouse(x,z,w=5,d=5){
  g.position.set(x,0,z);g.userData={kind:'building',searched:false};scene.add(g);buildings.push(g);return g
 }
 function addLoot(x,z,type,amount=1){const colors={pistol:0x9ca3a7,rifle:0x6d7854,ammo:0xd9b65d,food:0x8eaa4c,med:0xd9e4dc,parts:0x9b9b9b,stone:0x777777};const mesh=new THREE.Mesh(new THREE.BoxGeometry(.55,.35,.55),new THREE.MeshStandardMaterial({color:colors[type]||0xd2b66a,metalness:type==='parts'?.5:0}));mesh.position.set(x,.35,z);mesh.castShadow=true;scene.add(mesh);mesh.userData={kind:'loot',type,amount,taken:false};loot.push(mesh)}
-function init(){scene=new THREE.Scene();scene.background=new THREE.Color(0x9aa9a5);scene.fog=new THREE.FogExp2(0x9aa9a5,.0035);camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,360);renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance',alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.setClearColor(0x9aa9a5);root.prepend(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xdde8f0,0x253527,1.15));const sun=new THREE.DirectionalLight(0xffe2bf,3.0);sun.position.set(-35,65,28);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-100;sun.shadow.camera.right=100;sun.shadow.camera.top=100;sun.shadow.camera.bottom=-100;sun.shadow.bias=-.00025;scene.add(sun);
+function init(){scene=new THREE.Scene();scene.background=new THREE.Color(0x7d918c);scene.fog=new THREE.FogExp2(0x71877e,.0042);camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,360);renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance',alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.setClearColor(0x9aa9a5);root.prepend(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdde8e0,0x1d2b20,1.05));const sun=new THREE.DirectionalLight(0xffd5a1,3.2);sun.position.set(-35,65,28);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-100;sun.shadow.camera.right=100;sun.shadow.camera.top=100;sun.shadow.camera.bottom=-100;sun.shadow.bias=-.00025;scene.add(sun);
 const fill=new THREE.DirectionalLight(0x91aab8,.55);fill.position.set(45,22,-45);scene.add(fill);
 const skyGeo=new THREE.SphereGeometry(340,24,16);const skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,vertexShader:'varying vec3 vPos; void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 vPos; void main(){float h=normalize(vPos).y;vec3 low=vec3(0.78,0.82,0.78);vec3 high=vec3(0.18,0.30,0.34);float t=smoothstep(-0.15,0.85,h);gl_FragColor=vec4(mix(low,high,t),1.0);}'});
 scene.add(new THREE.Mesh(skyGeo,skyMat));
@@ -129,7 +137,25 @@ const groundGeo=new THREE.PlaneGeometry(260,260,90,90);groundGeo.rotateX(-Math.P
  // Ground cover: instanced grass clumps keep the mobile draw-call count low
  const grassGeo=new THREE.ConeGeometry(.12,.55,4);grassGeo.translate(0,.27,0);const grassMat=new THREE.MeshStandardMaterial({color:0x62764a,roughness:1});const grass=new THREE.InstancedMesh(grassGeo,grassMat,5200);const dummy=new THREE.Object3D();for(let i=0;i<5200;i++){const x=(Math.random()-.5)*235,z=(Math.random()-.5)*235;dummy.position.set(x,Math.sin(x*.055)*Math.cos(z*.047)*.42,z);dummy.rotation.y=Math.random()*Math.PI;const s=.35+Math.random()*.85;dummy.scale.set(s,s,s);dummy.updateMatrix();grass.setMatrixAt(i,dummy.matrix)}grass.receiveShadow=true;scene.add(grass);
  // Scattered stones add scale and texture to the forest floor
- const rockGeo=new THREE.DodecahedronGeometry(1,1),rockMat=new THREE.MeshStandardMaterial({color:0x62645b,roughness:1});const rocks=new THREE.InstancedMesh(rockGeo,rockMat,260);for(let i=0;i<260;i++){const x=(Math.random()-.5)*220,z=(Math.random()-.5)*220,s=.25+Math.random()*.8;dummy.position.set(x,s*.32,z);dummy.rotation.set(Math.random(),Math.random(),Math.random());dummy.scale.set(s,s*.55,s*.8);dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix)}rocks.castShadow=true;rocks.receiveShadow=true;scene.add(rocks);
+ const rockGeo=new THREE.DodecahedronGeometry(1,1),rockMat=new THREE.MeshStandardMaterial({color:0x62645b,roughness:1});const rocks=new THREE.InstancedMesh(rockGeo,rockMat,260);for(let i=0;i<260;i++){const x=(Math.random()-.5)*220,z=(Math.random()-.5)*220,s=.25+Math.random()*.8;dummy.position.set(x,s*.32,z);dummy.rotation.set(Math.random(),Math.random(),Math.random());dummy.scale.set(s,s*.55,s*.8);dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix)}
+rocks.castShadow=true;rocks.receiveShadow=true;scene.add(rocks);
+// Dense undergrowth: low-poly bushes, fern fronds and fallen timber in instanced batches.
+const bushGeo=new THREE.IcosahedronGeometry(1,1),bushMat=new THREE.MeshStandardMaterial({color:0x35583a,map:leafTexture,roughness:1});
+const bushes=new THREE.InstancedMesh(bushGeo,bushMat,780);
+for(let i=0;i<780;i++){const x=(Math.random()-.5)*225,z=(Math.random()-.5)*225;if(Math.hypot(x,z)<8)continue;const s=.35+Math.random()*1.05;dummy.position.set(x,.35+s*.32,z);dummy.rotation.set(Math.random()*.25,Math.random()*Math.PI,Math.random()*.25);dummy.scale.set(s*.95,s*.65,s);dummy.updateMatrix();bushes.setMatrixAt(i,dummy.matrix)}
+bushes.castShadow=true;bushes.receiveShadow=true;scene.add(bushes);
+// Ferns use a shared leaf blade geometry to keep draw calls low on mobile.
+const fernGeo=new THREE.SphereGeometry(1,7,5);fernGeo.scale(.075,.018,.42);
+const fernMat=new THREE.MeshStandardMaterial({color:0x63804a,roughness:1});
+const ferns=new THREE.InstancedMesh(fernGeo,fernMat,1650);
+for(let i=0;i<1650;i++){const x=(Math.random()-.5)*225,z=(Math.random()-.5)*225;if(Math.hypot(x,z)<7)continue;const a=Math.random()*Math.PI*2,r=.12+Math.random()*.28;dummy.position.set(x,.12+Math.random()*.12,z);dummy.rotation.set((Math.random()-.5)*.4,a+Math.PI/2,Math.cos(a)*.35);const s=.65+Math.random()*.85;dummy.scale.set(s,s,s);dummy.updateMatrix();ferns.setMatrixAt(i,dummy.matrix)}
+ferns.receiveShadow=true;scene.add(ferns);
+// Fallen wet logs break up the forest floor silhouette.
+const logGeo=new THREE.CylinderGeometry(.13,.2,1,7);logGeo.rotateZ(Math.PI/2);
+const logMat=texturedMaterial(0xffffff,detailTextures.bark,1,.22);
+const logs=new THREE.InstancedMesh(logGeo,logMat,78);
+for(let i=0;i<78;i++){const x=(Math.random()-.5)*215,z=(Math.random()-.5)*215,l=2+Math.random()*5;dummy.position.set(x,.22,z);dummy.rotation.set((Math.random()-.5)*.12,Math.random()*Math.PI,(Math.random()-.5)*.12);dummy.scale.set(l,1+Math.random()*.45,1+Math.random()*.45);dummy.updateMatrix();logs.setMatrixAt(i,dummy.matrix)}
+logs.castShadow=true;logs.receiveShadow=true;scene.add(logs);
 for(let i=0;i<190;i++){const x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;if(Math.hypot(x,z)>9&&!(x>36&&z<35))makeTree(x,z)}
 // Road and transition from forest to ruined town
 const road=new THREE.Mesh(new THREE.PlaneGeometry(13,180),texturedMaterial(0x777b75,detailTextures.road,1,.14));road.rotation.x=-Math.PI/2;road.position.set(32,.025,-12);road.receiveShadow=true;scene.add(road);
