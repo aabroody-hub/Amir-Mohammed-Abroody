@@ -26,6 +26,7 @@ root.innerHTML=`
 <div id="start"><div class="panel"><div class="sigil">☣</div><h1>ZOMBIE WILD</h1><div class="gold">ABROODY SURVIVAL</div><p>جهان سقوط کرده است. با یک چاقوی بقا شروع می‌کنی. برای پیدا کردن تفنگ، مهمات، غذا و مصالح باید شهر و جنگل را بگردی.</p><div class="featureline">بقا · اکتشاف · لوت · ساخت‌وساز · زامبی</div><button id="startbtn" class="startbtn">شروع بقا</button><div class="small">نسخه توسعه‌ای · حالت آفلاین</div></div></div>`;
 const $=id=>document.getElementById(id);
 let scene,camera,renderer,player,clock,third=false,started=false,hp=100,kills=0,gameOver=false;
+let atmospherePoints=null,atmospherePositions=null,atmosphereDrift=null;
 let zombies=[],trees=[],loot=[],buildings=[],targetPoint=null,knifeCooldown=0,gunCooldown=0,weapon='knife',ammo=0,bagOpen=false;
 const inventory={wood:0,stone:0,parts:0,food:0,med:0,ammo:0,knife:1,pistol:0,rifle:0};
 const labels={wood:'چوب',stone:'سنگ',parts:'قطعات',food:'غذا',med:'دارو',ammo:'مهمات',knife:'چاقو',pistol:'کلت',rifle:'تفنگ'};
@@ -79,7 +80,7 @@ function makeTree(x,z){
  // Small hanging vines and root flares give forest trunks more silhouette detail
  for(let i=0;i<3;i++){const vine=new THREE.Mesh(new THREE.CylinderGeometry(.018,.012,1.25+(i%2)*.5,5),mat(0x293d27));vine.position.set(Math.cos(i*2.1)*.34,2.8,Math.sin(i*2.1)*.34);vine.rotation.z=(i-1)*.17;g.add(vine)}
  for(let i=0;i<4;i++){const root=new THREE.Mesh(new THREE.CylinderGeometry(.035,.12,1.05,5),bark);root.position.set(Math.cos(i*Math.PI/2)*.32,.18,Math.sin(i*Math.PI/2)*.32);root.rotation.z=Math.cos(i*Math.PI/2)*.65;root.rotation.x=Math.sin(i*Math.PI/2)*.65;g.add(root)}
- g.position.set(x,0,z);g.userData={kind:'tree',hp:3,harvested:false};scene.add(g);trees.push(g);return g
+ g.position.set(x,0,z);g.userData={kind:'tree',hp:3,harvested:false,windPhase:Math.random()*Math.PI*2,windBase:g.rotation.z};scene.add(g);trees.push(g);return g
 }
 function makeZombie(x,z){
  const g=new THREE.Group(),skin=texturedMaterial(0xb9c0ad,detailTextures.skin,.94,.11),shirt=texturedMaterial(0x9ca99a,detailTextures.cloth,.98,.18),pants=texturedMaterial(0x777e75,detailTextures.pants,1,.2),blood=mat(0x512d28),bone=mat(0x9b9b84);
@@ -133,6 +134,17 @@ scene.add(new THREE.HemisphereLight(0xdde8e0,0x1d2b20,1.05));const sun=new THREE
 const fill=new THREE.DirectionalLight(0x91aab8,.55);fill.position.set(45,22,-45);scene.add(fill);
 const skyGeo=new THREE.SphereGeometry(340,24,16);const skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,vertexShader:'varying vec3 vPos; void main(){vPos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',fragmentShader:'varying vec3 vPos; void main(){float h=normalize(vPos).y;vec3 low=vec3(0.78,0.82,0.78);vec3 high=vec3(0.18,0.30,0.34);float t=smoothstep(-0.15,0.85,h);gl_FragColor=vec4(mix(low,high,t),1.0);}'});
 scene.add(new THREE.Mesh(skyGeo,skyMat));
+// Floating ash and pollen create cinematic depth at low mobile rendering cost.
+const particleCanvas=document.createElement('canvas');particleCanvas.width=64;particleCanvas.height=64;
+const particleCtx=particleCanvas.getContext('2d'),particleGrad=particleCtx.createRadialGradient(32,32,1,32,32,31);
+particleGrad.addColorStop(0,'rgba(255,255,255,.9)');particleGrad.addColorStop(.35,'rgba(220,230,210,.35)');particleGrad.addColorStop(1,'rgba(220,230,210,0)');
+particleCtx.fillStyle=particleGrad;particleCtx.fillRect(0,0,64,64);
+const particleMap=new THREE.CanvasTexture(particleCanvas),particleCount=420;
+atmospherePositions=new Float32Array(particleCount*3);atmosphereDrift=new Float32Array(particleCount*3);
+for(let i=0;i<particleCount;i++){atmospherePositions[i*3]=(Math.random()-.5)*95;atmospherePositions[i*3+1]=1+Math.random()*15;atmospherePositions[i*3+2]=(Math.random()-.5)*95;atmosphereDrift[i*3]=.08+Math.random()*.16;atmosphereDrift[i*3+1]=.04+Math.random()*.11;atmosphereDrift[i*3+2]=-.08+Math.random()*.16}
+const atmosphereGeo=new THREE.BufferGeometry();atmosphereGeo.setAttribute('position',new THREE.BufferAttribute(atmospherePositions,3));
+const atmosphereMat=new THREE.PointsMaterial({color:0xc4d0bb,size:.42,map:particleMap,transparent:true,opacity:.32,depthWrite:false,sizeAttenuation:true});
+atmospherePoints=new THREE.Points(atmosphereGeo,atmosphereMat);atmospherePoints.frustumCulled=false;scene.add(atmospherePoints);
 const groundGeo=new THREE.PlaneGeometry(260,260,90,90);groundGeo.rotateX(-Math.PI/2);const pos=groundGeo.attributes.position,cols=[];for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);const h=(Math.sin(x*.055)*Math.cos(z*.047)+Math.sin((x+z)*.12)*.22)*.42;pos.setY(i,h);const n=(Math.sin(x*1.7+z*.8)*Math.cos(z*1.3)+1)*.5;const c=new THREE.Color().setRGB(.17+n*.055,.23+n*.07,.14+n*.035);cols.push(c.r,c.g,c.b)}groundGeo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));groundGeo.computeVertexNormals();const groundMat=new THREE.MeshStandardMaterial({vertexColors:true,map:detailTextures.ground,bumpMap:detailTextures.ground,bumpScale:.12,roughness:1});const ground=new THREE.Mesh(groundGeo,groundMat);ground.receiveShadow=true;scene.add(ground);
  // Ground cover: instanced grass clumps keep the mobile draw-call count low
  const grassGeo=new THREE.ConeGeometry(.12,.55,4);grassGeo.translate(0,.27,0);const grassMat=new THREE.MeshStandardMaterial({color:0x62764a,roughness:1});const grass=new THREE.InstancedMesh(grassGeo,grassMat,5200);const dummy=new THREE.Object3D();for(let i=0;i<5200;i++){const x=(Math.random()-.5)*235,z=(Math.random()-.5)*235;dummy.position.set(x,Math.sin(x*.055)*Math.cos(z*.047)*.42,z);dummy.rotation.y=Math.random()*Math.PI;const s=.35+Math.random()*.85;dummy.scale.set(s,s,s);dummy.updateMatrix();grass.setMatrixAt(i,dummy.matrix)}grass.receiveShadow=true;scene.add(grass);
@@ -214,7 +226,7 @@ function createSurvivorModel(rootGroup){
 }
 function resize(){if(!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
 function msg(t){$('message').textContent=t;$('message').classList.add('show');clearTimeout(msg.timer);msg.timer=setTimeout(()=>$('message').classList.remove('show'),1900)}
-function updateCamera(){if(!player)return;const target=player.position.clone().add(new THREE.Vector3(0,1.48,0));if(third){const offset=new THREE.Vector3(0,3.4,6.4).applyAxisAngle(new THREE.Vector3(0,1,0),player.rotation.y);camera.position.copy(player.position).add(offset);camera.lookAt(target)}else{camera.position.copy(target);camera.rotation.set(0,player.rotation.y,0)}}
+function updateCamera(){if(!player)return;const bob=player.userData.rig?Math.sin(player.userData.rig.walkPhase*2)*.025:0;const target=player.position.clone().add(new THREE.Vector3(0,1.48+bob,0));if(third){const offset=new THREE.Vector3(0,3.4,6.4).applyAxisAngle(new THREE.Vector3(0,1,0),player.rotation.y);camera.position.copy(player.position).add(offset);camera.lookAt(target)}else{camera.position.copy(target);camera.rotation.set(0,player.rotation.y,0)}}
 function nearestInteract(){let best=null,dist=4.2;for(const t of trees){if(t.userData.harvested)continue;const d=t.position.distanceTo(player.position);if(d<dist){dist=d;best=t}}for(const l of loot){if(l.userData.taken)continue;const d=l.position.distanceTo(player.position);if(d<dist){dist=d;best=l}}for(const b of buildings){if(b.userData.searched)continue;const d=b.position.distanceTo(player.position);if(d<dist){dist=d;best=b}}return best}
 function updateStats(){$('hp').textContent=hp;$('kills').textContent=kills;const used=Object.values(inventory).reduce((a,b)=>a+b,0);$('bagcount').textContent=used+'/24';$('weaponbar').textContent=weapon==='knife'?'سلاح: چاقوی بقا':weapon==='pistol'?'سلاح: کلت · '+ammo+' تیر':'سلاح: تفنگ · '+ammo+' تیر'}
 function addItem(type,n){inventory[type]=(inventory[type]||0)+n;updateStats();msg((labels[type]||type)+' +'+n)}
@@ -225,6 +237,19 @@ function openModal(id){$(id).classList.remove('hidden');if(id==='mapmodal')rende
 function renderInventory(){const rows=Object.entries(inventory).filter(([k,v])=>v>0).map(([k,v])=>'<div class="invrow"><span>'+labels[k]+'</span><b>'+v+'</b></div>').join('');$('inventory').innerHTML=rows||'کوله‌پشتی خالی است.';$('buildhut').disabled=!(inventory.wood>=12&&inventory.stone>=4);$('upgradebase').disabled=!(inventory.wood>=10&&inventory.stone>=8&&inventory.parts>=4)}
 function buildHut(){if(inventory.wood<12||inventory.stone<4){msg('برای کلبه ۱۲ چوب و ۴ سنگ لازم داری');return}inventory.wood-=12;inventory.stone-=4;const hut=new THREE.Group(),wood=mat(0x74502f),roof=mat(0x49372b);for(let i=0;i<5;i++)addBox(hut,4,.28,.28,wood,0,.4+i*.5,2);addBox(hut,4,.28,.28,wood,0,.4+4*.5,-2);addBox(hut,4,.25,.25,roof,0,3,-.2);const top=new THREE.Mesh(new THREE.ConeGeometry(3.1,1.5,4),roof);top.position.y=3.7;top.rotation.y=Math.PI/4;hut.add(top);hut.position.copy(player.position).add(new THREE.Vector3(0,0,-5).applyAxisAngle(new THREE.Vector3(0,1,0),player.rotation.y));scene.add(hut);buildings.push(hut);msg('کلبه چوبی ساخته شد!');renderInventory();updateStats()}
 function upgradeBase(){if(inventory.wood<10||inventory.stone<8||inventory.parts<4){msg('مصالح کافی نداری');return}inventory.wood-=10;inventory.stone-=8;inventory.parts-=4;addBox(scene,7,.55,7,mat(0x666a68),player.position.x, .25,player.position.z-5);msg('زیرسازی خانه تقویت شد');renderInventory();updateStats()}
+function updateAtmosphere(dt){
+ if(!atmospherePoints||!player)return;
+ const t=clock.elapsedTime,bx=player.position.x,bz=player.position.z;
+ for(let i=0;i<atmospherePositions.length/3;i++){const k=i*3;
+  atmospherePositions[k]+=atmosphereDrift[k]*dt;
+  atmospherePositions[k+1]+=Math.sin(t*.7+i*.31)*.018+atmosphereDrift[k+1]*dt;
+  atmospherePositions[k+2]+=atmosphereDrift[k+2]*dt;
+  if(Math.abs(atmospherePositions[k]-bx)>52||Math.abs(atmospherePositions[k+2]-bz)>52){
+   atmospherePositions[k]=bx+(Math.random()-.5)*90;atmospherePositions[k+1]=1+Math.random()*14;atmospherePositions[k+2]=bz+(Math.random()-.5)*90;
+  }
+ }
+ atmospherePoints.geometry.attributes.position.needsUpdate=true;
+}
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);if(started&&!gameOver){knifeCooldown=Math.max(0,knifeCooldown-dt);gunCooldown=Math.max(0,gunCooldown-dt);const speed=5.1;let dx=(keys.right?1:0)-(keys.left?1:0),dz=(keys.back?1:0)-(keys.forward?1:0),len=Math.hypot(dx,dz)||1;dx/=len;dz/=len;let dir=new THREE.Vector3(dx,0,dz);if(targetPoint&&Math.hypot(targetPoint.x-player.position.x,targetPoint.z-player.position.z)>2){dir.set(targetPoint.x-player.position.x,0,targetPoint.z-player.position.z).normalize();player.rotation.y=Math.atan2(dir.x,dir.z)}else{dir.applyAxisAngle(new THREE.Vector3(0,1,0),player.rotation.y)}player.position.addScaledVector(dir,speed*dt);
  const moving=(Math.abs(dx)+Math.abs(dz)>0.01)||!!targetPoint;const rig=player.userData.rig;if(rig){if(moving)rig.walkPhase+=dt*8;const swing=moving?Math.sin(rig.walkPhase):0;rig.leftLeg.rotation.x=swing*.48;rig.rightLeg.rotation.x=-swing*.48;rig.leftArm.pivot.rotation.x=-swing*.38;rig.rightArm.pivot.rotation.x=swing*.38;rig.leftArm.pivot.rotation.z=.04;rig.rightArm.pivot.rotation.z=-.08;rig.torso.rotation.z=moving?Math.sin(rig.walkPhase*.5)*.025:0;rig.head.rotation.y=moving?Math.sin(rig.walkPhase*.5)*.035:0;if(rig.attack>0)rig.attack=Math.max(0,rig.attack-dt);const strike=rig.attack>0?Math.sin((.42-rig.attack)/.42*Math.PI):0;rig.rightArm.pivot.rotation.x-=strike*1.35;rig.rightArm.pivot.rotation.z-=strike*.32}
  if(targetPoint&&Math.hypot(targetPoint.x-player.position.x,targetPoint.z-player.position.z)<2){targetPoint=null;$('objective').textContent='به مقصد رسیدی · محیط را جست‌وجو کن';msg('به مقصد رسیدی')}player.position.x=THREE.MathUtils.clamp(player.position.x,-115,115);player.position.z=THREE.MathUtils.clamp(player.position.z,-115,115);
@@ -247,7 +272,9 @@ zombies.forEach(z=>{
   rig.leftLeg.pivot.rotation.x=0;rig.rightLeg.pivot.rotation.x=0;
   if(u.attack>1.45){u.attack=0;rig.torso.rotation.x=.1;hp=Math.max(0,hp-7);$('hp').textContent=hp;if(hp<=0){gameOver=true;msg('در این تلاش زنده نماندی')}}
  }
- });updateCamera()}renderer.render(scene,camera)}
+ });
+ trees.forEach(t=>{if(!t.userData.harvested){const p=t.userData.windPhase||0;t.rotation.z=(t.userData.windBase||0)+Math.sin(clock.elapsedTime*.55+p)*.006;t.rotation.x=Math.cos(clock.elapsedTime*.42+p)*.004}});
+ updateAtmosphere(dt);updateCamera()}renderer.render(scene,camera)}
 function start(){if(started)return;init();started=true;$('start').classList.add('hidden');$('hud').classList.remove('hidden');updateStats();msg('با چاقو شروع کردی؛ برای یافتن سلاح شهر را بگرد');}
 $('startbtn').addEventListener('click',start);$('attack').addEventListener('pointerdown',e=>{e.preventDefault();attack()});$('interact').addEventListener('click',interact);$('camera').addEventListener('click',()=>{third=!third;updateCamera();msg(third?'دید سوم‌شخص':'دید اول‌شخص')});$('worldmap').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect(),mx=(e.clientX-r.left)/r.width*640,my=(e.clientY-r.top)/r.height*480;targetPoint={x:THREE.MathUtils.clamp((mx-320)/2.2,-110,110),z:THREE.MathUtils.clamp((my-240)/2.2,-105,105)};$('mapmodal').classList.add('hidden');$('objective').textContent='مقصد انتخاب شد · در جهت نشانگر حرکت کن';msg('نقطه مقصد روی نقشه ثبت شد');});$('mapbtn').addEventListener('click',()=>openModal('mapmodal'));$('bagbtn').addEventListener('click',()=>openModal('bagmodal'));document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).classList.add('hidden')));$('buildhut').addEventListener('click',buildHut);$('upgradebase').addEventListener('click',upgradeBase);
 document.querySelectorAll('[data-move]').forEach(b=>{const k=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
