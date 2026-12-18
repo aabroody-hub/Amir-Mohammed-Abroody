@@ -100,7 +100,7 @@ function makeZombie(x,z){
  const tear=addBox(g,.16,.29,.025,woundMat,.2,1.42,.335);tear.rotation.z=-.28;
  const stain=new THREE.Mesh(new THREE.SphereGeometry(.09,8,7),blood);stain.position.set(-.2,1.25,.31);stain.scale.set(1.4,.65,.25);g.add(stain);
  const hair=new THREE.Mesh(new THREE.SphereGeometry(.275,12,8,0,Math.PI*2,0,Math.PI*.42),mat(0x393a32));hair.position.set(0,2.12,-.015);g.add(hair);
- const eyeMat=new THREE.MeshBasicMaterial({color:0xc52c20});for(const s of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.038,10,8),eyeMat);e.position.set(s*.095,2.06,.285);g.add(e)}
+ const eyeColors=[0xc52c20,0xd66a28,0x9d3028,0xb7a34b],eyeMat=new THREE.MeshBasicMaterial({color:eyeColors[Math.floor(Math.random()*eyeColors.length)]});for(const s of [-1,1]){const eyeSize=.027+Math.random()*.018,e=new THREE.Mesh(new THREE.SphereGeometry(eyeSize,10,8),eyeMat);e.position.set(s*.095,2.06,.285);e.scale.y=.7+Math.random()*.6;g.add(e)}
  function limb(side,isArm){
   const pivot=new THREE.Group();pivot.position.set(side*(isArm?.47:.19),isArm?1.57:.88,0);g.add(pivot);
   const length=isArm?.37:.43, radius=isArm?.105:.135;
