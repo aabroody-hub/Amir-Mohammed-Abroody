@@ -83,7 +83,8 @@ function makeTree(x,z){
  g.position.set(x,0,z);g.userData={kind:'tree',hp:3,harvested:false,windPhase:Math.random()*Math.PI*2,windBase:g.rotation.z};scene.add(g);trees.push(g);return g
 }
 function makeZombie(x,z){
- const g=new THREE.Group(),skin=texturedMaterial(0xb9c0ad,detailTextures.skin,.94,.11),shirt=texturedMaterial(0x9ca99a,detailTextures.cloth,.98,.18),pants=texturedMaterial(0x777e75,detailTextures.pants,1,.2),blood=mat(0x512d28),bone=mat(0x9b9b84);\n const wardrobe=[0x68746a,0x77766b,0x626e64,0x6f6255,0x555f60];shirt.color.setHex(wardrobe[Math.floor(Math.random()*wardrobe.length)]);pants.color.setHex([0x777e75,0x565d58,0x65645c,0x4c5654][Math.floor(Math.random()*4)]);skin.color.offsetHSL((Math.random()-.5)*.045,(Math.random()-.5)*.12,(Math.random()-.5)*.12);
+ const g=new THREE.Group(),skin=texturedMaterial(0xb9c0ad,detailTextures.skin,.94,.11),shirt=texturedMaterial(0x9ca99a,detailTextures.cloth,.98,.18),pants=texturedMaterial(0x777e75,detailTextures.pants,1,.2),blood=mat(0x512d28),bone=mat(0x9b9b84);
+ const wardrobe=[0x68746a,0x77766b,0x626e64,0x6f6255,0x555f60];shirt.color.setHex(wardrobe[Math.floor(Math.random()*wardrobe.length)]);pants.color.setHex([0x777e75,0x565d58,0x65645c,0x4c5654][Math.floor(Math.random()*4)]);skin.color.offsetHSL((Math.random()-.5)*.045,(Math.random()-.5)*.12,(Math.random()-.5)*.12);
  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.37,.72,6,10),shirt);torso.position.y=1.28;torso.castShadow=true;g.add(torso);
  const chest=new THREE.Mesh(new THREE.BoxGeometry(.52,.38,.16),mat(0x465047));chest.position.set(0,1.43,.25);g.add(chest);
  const neck=new THREE.Mesh(new THREE.CylinderGeometry(.11,.14,.2,9),skin);neck.position.y=1.78;g.add(neck);
@@ -110,7 +111,12 @@ function makeZombie(x,z){
   else{const foot=addBox(pivot,.25,.16,.38,mat(0x242724),0,-.72,.08)}
   return {pivot,joint};
  }
- const leftArm=limb(-1,true),rightArm=limb(1,true),leftLeg=limb(-1,false),rightLeg=limb(1,false);\n // Individual silhouette details keep the infected from looking like clones.\n const shoulderTear=addBox(g,.22,.3,.2,woundMat,-.42,1.58,.015);shoulderTear.rotation.z=.24;\n const exposedRib=addBox(g,.22,.055,.025,bone,.22,1.34,.34);exposedRib.rotation.z=-.12;\n const neckStain=new THREE.Mesh(new THREE.SphereGeometry(.055,8,7),blood);neckStain.position.set(.13,1.78,.13);neckStain.scale.set(1,.7,.35);g.add(neckStain);\n g.scale.set(.9+Math.random()*.2,.94+Math.random()*.12,.9+Math.random()*.18);
+ const leftArm=limb(-1,true),rightArm=limb(1,true),leftLeg=limb(-1,false),rightLeg=limb(1,false);
+ // Individual silhouette details keep the infected from looking like clones.
+ const shoulderTear=addBox(g,.22,.3,.2,woundMat,-.42,1.58,.015);shoulderTear.rotation.z=.24;
+ const exposedRib=addBox(g,.22,.055,.025,bone,.22,1.34,.34);exposedRib.rotation.z=-.12;
+ const neckStain=new THREE.Mesh(new THREE.SphereGeometry(.055,8,7),blood);neckStain.position.set(.13,1.78,.13);neckStain.scale.set(1,.7,.35);g.add(neckStain);
+ g.scale.set(.9+Math.random()*.2,.94+Math.random()*.12,.9+Math.random()*.18);
  g.position.set(x,0,z);g.userData={alive:true,dying:false,deathTime:0,speed:.9+Math.random()*.55,attack:0,attackPhase:0,phase:Math.random()*6,rig:{torso,head,leftArm,rightArm,leftLeg,rightLeg}};scene.add(g);zombies.push(g)
 }
 function killZombie(z){
@@ -167,7 +173,14 @@ const logGeo=new THREE.CylinderGeometry(.13,.2,1,7);logGeo.rotateZ(Math.PI/2);
 const logMat=texturedMaterial(0xffffff,detailTextures.bark,1,.22);
 const logs=new THREE.InstancedMesh(logGeo,logMat,78);
 for(let i=0;i<78;i++){const x=(Math.random()-.5)*215,z=(Math.random()-.5)*215,l=2+Math.random()*5;dummy.position.set(x,.22,z);dummy.rotation.set((Math.random()-.5)*.12,Math.random()*Math.PI,(Math.random()-.5)*.12);dummy.scale.set(l,1+Math.random()*.45,1+Math.random()*.45);dummy.updateMatrix();logs.setMatrixAt(i,dummy.matrix)}
-logs.castShadow=true;logs.receiveShadow=true;scene.add(logs);\n// Leaf litter breaks up the uniform ground plane while using a single instanced draw call.\nconst litterGeo=new THREE.SphereGeometry(1,6,4);litterGeo.scale(.13,.018,.065);\nconst litterMat=new THREE.MeshStandardMaterial({color:0x8a7950,roughness:1});\nconst litter=new THREE.InstancedMesh(litterGeo,litterMat,1450);\nconst litterColors=[new THREE.Color(0x796c45),new THREE.Color(0x4f633d),new THREE.Color(0x9b8351),new THREE.Color(0x5c5140)];\nfor(let i=0;i<1450;i++){const x=(Math.random()-.5)*225,z=(Math.random()-.5)*225;dummy.position.set(x,.035+Math.random()*.025,z);dummy.rotation.set((Math.random()-.5)*.2,Math.random()*Math.PI,(Math.random()-.5)*.2);const s=.55+Math.random()*1.5;dummy.scale.set(s,s,s);dummy.updateMatrix();litter.setMatrixAt(i,dummy.matrix);litter.setColorAt(i,litterColors[Math.floor(Math.random()*litterColors.length)])}\nlitter.receiveShadow=true;scene.add(litter);
+logs.castShadow=true;logs.receiveShadow=true;scene.add(logs);
+// Leaf litter breaks up the uniform ground plane while using a single instanced draw call.
+const litterGeo=new THREE.SphereGeometry(1,6,4);litterGeo.scale(.13,.018,.065);
+const litterMat=new THREE.MeshStandardMaterial({color:0x8a7950,roughness:1});
+const litter=new THREE.InstancedMesh(litterGeo,litterMat,1450);
+const litterColors=[new THREE.Color(0x796c45),new THREE.Color(0x4f633d),new THREE.Color(0x9b8351),new THREE.Color(0x5c5140)];
+for(let i=0;i<1450;i++){const x=(Math.random()-.5)*225,z=(Math.random()-.5)*225;dummy.position.set(x,.035+Math.random()*.025,z);dummy.rotation.set((Math.random()-.5)*.2,Math.random()*Math.PI,(Math.random()-.5)*.2);const s=.55+Math.random()*1.5;dummy.scale.set(s,s,s);dummy.updateMatrix();litter.setMatrixAt(i,dummy.matrix);litter.setColorAt(i,litterColors[Math.floor(Math.random()*litterColors.length)])}
+litter.receiveShadow=true;scene.add(litter);
 for(let i=0;i<190;i++){const x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;if(Math.hypot(x,z)>9&&!(x>36&&z<35))makeTree(x,z)}
 // Road and transition from forest to ruined town
 const road=new THREE.Mesh(new THREE.PlaneGeometry(13,180),texturedMaterial(0x777b75,detailTextures.road,1,.14));road.rotation.x=-Math.PI/2;road.position.set(32,.025,-12);road.receiveShadow=true;scene.add(road);
@@ -185,7 +198,12 @@ function createSurvivorModel(rootGroup){
  const belt=addBox(rootGroup,.58,.12,.38,leather,0,.91,0);addBox(rootGroup,.16,.13,.06,metal,0,.91,.22);
  // Shoulder pads, collar and utility pouches
  addBox(rootGroup,.72,.16,.42,jacketDark,0,1.67,0);addBox(rootGroup,.32,.19,.3,cloth,0,1.72,.02);
- for(const s of [-1,1]){addBox(rootGroup,.15,.22,.12,leather,s*.3,1.12,.2);addBox(rootGroup,.12,.1,.1,metal,s*.3,1.12,.27)}\n // Chest harness, stitched utility panels and worn shoulder patches.\n const harnessL=addBox(rootGroup,.085,.72,.055,leather,-.19,1.35,.355);harnessL.rotation.z=-.28;\n const harnessR=addBox(rootGroup,.085,.72,.055,leather,.19,1.35,.355);harnessR.rotation.z=.28;\n addBox(rootGroup,.22,.18,.055,jacketDark,0,1.55,.37);\n for(const s of [-1,1]){const patch=addBox(rootGroup,.19,.12,.035,leather,s*.34,1.61,.12);patch.rotation.z=s*.1;}
+ for(const s of [-1,1]){addBox(rootGroup,.15,.22,.12,leather,s*.3,1.12,.2);addBox(rootGroup,.12,.1,.1,metal,s*.3,1.12,.27)}
+ // Chest harness, stitched utility panels and worn shoulder patches.
+ const harnessL=addBox(rootGroup,.085,.72,.055,leather,-.19,1.35,.355);harnessL.rotation.z=-.28;
+ const harnessR=addBox(rootGroup,.085,.72,.055,leather,.19,1.35,.355);harnessR.rotation.z=.28;
+ addBox(rootGroup,.22,.18,.055,jacketDark,0,1.55,.37);
+ for(const s of [-1,1]){const patch=addBox(rootGroup,.19,.12,.035,leather,s*.34,1.61,.12);patch.rotation.z=s*.1;}
  // Head, neck, hair/beanie and face details
  const neck=new THREE.Mesh(new THREE.CylinderGeometry(.11,.13,.2,10),skin);neck.position.y=1.79;rootGroup.add(neck);
  const head=new THREE.Mesh(new THREE.SphereGeometry(.235,20,16),skin);head.scale.set(.9,1.12,.92);head.position.set(0,2.02,.025);head.castShadow=true;rootGroup.add(head);
@@ -195,7 +213,11 @@ function createSurvivorModel(rootGroup){
  addBox(rootGroup,.12,.035,.045,mat(0x67483b),0,1.91,.222);
  // Backpack body, top flap, straps and side pockets
  const pack=addBox(rootGroup,.48,.68,.24,mat(0x3c4937),0,1.32,-.34);pack.rotation.x=-.06;
- addBox(rootGroup,.42,.18,.27,cloth,0,1.72,-.34);\n // Rolled bedroll and side canteen give the pack a more believable survival loadout.\n const bedroll=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.55,10),cloth);bedroll.rotation.z=Math.PI/2;bedroll.position.set(0,1.82,-.36);rootGroup.add(bedroll);\n const canteen=new THREE.Mesh(new THREE.CylinderGeometry(.085,.085,.28,9),leather);canteen.position.set(.34,1.28,-.35);canteen.rotation.z=.12;rootGroup.add(canteen);\n addBox(rootGroup,.28,.22,.055,jacketDark,0,1.22,-.48);
+ addBox(rootGroup,.42,.18,.27,cloth,0,1.72,-.34);
+ // Rolled bedroll and side canteen give the pack a more believable survival loadout.
+ const bedroll=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.55,10),cloth);bedroll.rotation.z=Math.PI/2;bedroll.position.set(0,1.82,-.36);rootGroup.add(bedroll);
+ const canteen=new THREE.Mesh(new THREE.CylinderGeometry(.085,.085,.28,9),leather);canteen.position.set(.34,1.28,-.35);canteen.rotation.z=.12;rootGroup.add(canteen);
+ addBox(rootGroup,.28,.22,.055,jacketDark,0,1.22,-.48);
  for(const s of [-1,1]){const strap=addBox(rootGroup,.095,.66,.08,leather,s*.245,1.36,-.12);strap.rotation.z=s*.12;addBox(rootGroup,.13,.27,.2,jacketDark,s*.28,1.28,-.35)}
  // Articulated arms
  function makeArm(side){
@@ -203,7 +225,8 @@ function createSurvivorModel(rootGroup){
   const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.115,.38,5,9),jacket);upper.position.y=-.25;upper.castShadow=true;pivot.add(upper);
   const elbow=new THREE.Group();elbow.position.y=-.48;pivot.add(elbow);
   const fore=new THREE.Mesh(new THREE.CapsuleGeometry(.095,.34,5,9),cloth);fore.position.y=-.2;fore.castShadow=true;elbow.add(fore);
-  const hand=new THREE.Mesh(new THREE.SphereGeometry(.105,12,10),skin);hand.position.y=-.43;elbow.add(hand);\n  const glove=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.12,4,8),leather);glove.position.y=-.46;elbow.add(glove);
+  const hand=new THREE.Mesh(new THREE.SphereGeometry(.105,12,10),skin);hand.position.y=-.43;elbow.add(hand);
+  const glove=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.12,4,8),leather);glove.position.y=-.46;elbow.add(glove);
   addBox(pivot,.25,.13,.25,jacketDark,0,-.08,.02);
   return {pivot,elbow,hand};
  }
@@ -216,7 +239,9 @@ function createSurvivorModel(rootGroup){
  function makeLeg(side){
   const pivot=new THREE.Group();pivot.position.set(side*.19,.88,0);rootGroup.add(pivot);
   const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.145,.42,5,9),pants);thigh.position.y=-.25;thigh.castShadow=true;pivot.add(thigh);
-  const knee=addBox(pivot,.24,.17,.27,jacketDark,0,-.46,.08);\n  const kneePad=addBox(pivot,.2,.13,.045,leather,0,-.47,.225);\n  addBox(pivot,.27,.055,.44,boots,0,-1.005,.09);
+  const knee=addBox(pivot,.24,.17,.27,jacketDark,0,-.46,.08);
+  const kneePad=addBox(pivot,.2,.13,.045,leather,0,-.47,.225);
+  addBox(pivot,.27,.055,.44,boots,0,-1.005,.09);
   const shin=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.34,5,9),pants);shin.position.y=-.68;shin.castShadow=true;pivot.add(shin);
   const boot=addBox(pivot,.25,.18,.42,boots,0,-.91,.09);boot.rotation.x=-.06;
   return pivot;
