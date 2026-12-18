@@ -16,3 +16,10 @@
 .fire{box-shadow:0 0 25px #a9312766,inset 0 1px #fff5}
 .modalcard{background:linear-gradient(150deg,#1b2a20,#0b120e);border-color:#d2b76e;box-shadow:0 24px 80px #000d,inset 0 1px #ffffff14}
 #objective{border-color:#cdb36e99;box-shadow:0 5px 25px #0008}
+
+/* Subtle cinematic lens treatment: restrained vignette and atmospheric grain. */
+#game{isolation:isolate}
+#game:after{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 42%,#07100b20 76%,#02060475 120%),linear-gradient(180deg,#0b171022,transparent 28%,transparent 72%,#02060430)}
+#hud{z-index:2}
+#message{box-shadow:0 10px 34px #000b,0 0 24px #c5a45d22;text-shadow:0 1px 3px #000}
+#cross{filter:drop-shadow(0 0 3px #d8e5ce)}
