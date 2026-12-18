@@ -1,0 +1,10 @@
+ZOMBIE WILD - THIRD-PARTY ASSET NOTES
+
+Quaternius - Zombie Apocalypse Kit (March 2024)
+Assets used in this project: Characters_Matt.gltf and Zombie_Basic.gltf.
+Official pack page: https://quaternius.com/packs/zombieapocalypsekit.html
+The official pack page identifies the pack license as CC0 and states that it is free to use in personal and commercial projects.
+License reference: https://creativecommons.org/publicdomain/zero/1.0/
+The assets remain authored by Quaternius; this project does not claim authorship of the original models.
+
+Imported files are self-contained glTF 2.0 files with embedded binary and texture data.
