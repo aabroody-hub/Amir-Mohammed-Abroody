@@ -74,7 +74,7 @@ function makeTree(x,z){
  g.position.set(x,0,z);g.userData={kind:'tree',hp:3,harvested:false};scene.add(g);trees.push(g);return g
 }
 function makeZombie(x,z){
- const g=new THREE.Group(),skin=texturedMaterial(0xb9c0ad,detailTextures.skin,.94,.11),shirt=texturedMaterial(0x9ca99a,detailTextures.cloth,.98,.18),pants=texturedMaterial(0x777e75,detailTextures.pants,1,.2),blood=mat(0x512d28);
+ const g=new THREE.Group(),skin=texturedMaterial(0xb9c0ad,detailTextures.skin,.94,.11),shirt=texturedMaterial(0x9ca99a,detailTextures.cloth,.98,.18),pants=texturedMaterial(0x777e75,detailTextures.pants,1,.2),blood=mat(0x512d28),bone=mat(0x9b9b84);
  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.37,.72,6,10),shirt);torso.position.y=1.28;torso.castShadow=true;g.add(torso);
  const chest=new THREE.Mesh(new THREE.BoxGeometry(.52,.38,.16),mat(0x465047));chest.position.set(0,1.43,.25);g.add(chest);
  const neck=new THREE.Mesh(new THREE.CylinderGeometry(.11,.14,.2,9),skin);neck.position.y=1.78;g.add(neck);
