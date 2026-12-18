@@ -285,11 +285,11 @@ zombies.forEach(z=>{
  const d=z.position.distanceTo(player.position),v=player.position.clone().sub(z.position).normalize();
  if(d>1.55){
   z.position.addScaledVector(v,u.speed*dt);z.rotation.y=Math.atan2(v.x,v.z);
-  u.phase+=dt*(d>5?7.2:5.1);const swing=Math.sin(u.phase);
-  rig.leftLeg.pivot.rotation.x=swing*.58;rig.rightLeg.pivot.rotation.x=-swing*.58;
-  rig.leftArm.pivot.rotation.x=-swing*.42-.18;rig.rightArm.pivot.rotation.x=swing*.42-.18;
-  rig.leftLeg.joint.rotation.x=Math.max(0,-swing)*.35;rig.rightLeg.joint.rotation.x=Math.max(0,swing)*.35;
-  rig.torso.rotation.x=-.06;rig.head.rotation.x=.04+Math.sin(u.phase*.5)*.035;
+  u.phase+=dt*(d>5?7.2:5.1);u.idlePhase+=dt;const swing=Math.sin(u.phase),stumble=Math.max(0,Math.sin(u.phase*.47+u.idlePhase*.2))*.08;
+  rig.leftLeg.pivot.rotation.x=swing*.62;rig.rightLeg.pivot.rotation.x=-swing*.62;
+  rig.leftArm.pivot.rotation.x=-swing*.46-.2-stumble;rig.rightArm.pivot.rotation.x=swing*.46-.2+stumble*.35;rig.leftArm.pivot.rotation.z=.16+Math.sin(u.phase*.5)*.08;rig.rightArm.pivot.rotation.z=-.18-Math.cos(u.phase*.43)*.07;rig.leftArm.joint.rotation.x=-.12+Math.max(0,-swing)*.24;rig.rightArm.joint.rotation.x=-.12+Math.max(0,swing)*.24;
+  rig.leftLeg.joint.rotation.x=Math.max(0,-swing)*.42;rig.rightLeg.joint.rotation.x=Math.max(0,swing)*.42;
+  rig.torso.position.y=1.28+Math.abs(swing)*.025+Math.sin(u.idlePhase*2)*.012;rig.torso.rotation.x=-.06-stumble*.5;rig.torso.rotation.z=Math.sin(u.phase*.5)*.025;rig.head.rotation.x=.04+Math.sin(u.phase*.5)*.045;rig.head.rotation.z=Math.sin(u.idlePhase*1.3)*.025;
  }else{
   u.attack+=dt;const wind=Math.min(1,u.attack/.42);
   rig.torso.rotation.x=-.18-wind*.16;rig.leftArm.pivot.rotation.x=-1.05-wind*.28;rig.rightArm.pivot.rotation.x=-1.05-wind*.28;
