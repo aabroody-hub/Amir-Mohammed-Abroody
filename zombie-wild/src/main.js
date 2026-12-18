@@ -160,7 +160,7 @@ const particleCanvas=document.createElement('canvas');particleCanvas.width=64;pa
 const particleCtx=particleCanvas.getContext('2d'),particleGrad=particleCtx.createRadialGradient(32,32,1,32,32,31);
 particleGrad.addColorStop(0,'rgba(255,255,255,.9)');particleGrad.addColorStop(.35,'rgba(220,230,210,.35)');particleGrad.addColorStop(1,'rgba(220,230,210,0)');
 particleCtx.fillStyle=particleGrad;particleCtx.fillRect(0,0,64,64);
-const particleMap=new THREE.CanvasTexture(particleCanvas),particleCount=420;
+const particleMap=new THREE.CanvasTexture(particleCanvas),particleCount=qualityTier==='high'?420:qualityTier==='balanced'?300:180;
 atmospherePositions=new Float32Array(particleCount*3);atmosphereDrift=new Float32Array(particleCount*3);
 for(let i=0;i<particleCount;i++){atmospherePositions[i*3]=(Math.random()-.5)*95;atmospherePositions[i*3+1]=1+Math.random()*15;atmospherePositions[i*3+2]=(Math.random()-.5)*95;atmosphereDrift[i*3]=.08+Math.random()*.16;atmosphereDrift[i*3+1]=.04+Math.random()*.11;atmosphereDrift[i*3+2]=-.08+Math.random()*.16}
 const atmosphereGeo=new THREE.BufferGeometry();atmosphereGeo.setAttribute('position',new THREE.BufferAttribute(atmospherePositions,3));
@@ -168,26 +168,26 @@ const atmosphereMat=new THREE.PointsMaterial({color:0xc4d0bb,size:.42,map:partic
 atmospherePoints=new THREE.Points(atmosphereGeo,atmosphereMat);atmospherePoints.frustumCulled=false;scene.add(atmospherePoints);
 const groundGeo=new THREE.PlaneGeometry(260,260,90,90);groundGeo.rotateX(-Math.PI/2);const pos=groundGeo.attributes.position,cols=[];for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);const h=(Math.sin(x*.055)*Math.cos(z*.047)+Math.sin((x+z)*.12)*.22)*.42;pos.setY(i,h);const n=(Math.sin(x*1.7+z*.8)*Math.cos(z*1.3)+1)*.5;const c=new THREE.Color().setRGB(.17+n*.055,.23+n*.07,.14+n*.035);cols.push(c.r,c.g,c.b)}groundGeo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));groundGeo.computeVertexNormals();const groundMat=new THREE.MeshStandardMaterial({vertexColors:true,map:detailTextures.ground,bumpMap:detailTextures.ground,bumpScale:.12,roughness:1});const ground=new THREE.Mesh(groundGeo,groundMat);ground.receiveShadow=true;scene.add(ground);
  // Ground cover: instanced grass clumps keep the mobile draw-call count low
- const grassGeo=new THREE.ConeGeometry(.12,.55,4);grassGeo.translate(0,.27,0);const grassMat=new THREE.MeshStandardMaterial({color:0x62764a,roughness:1});const grass=new THREE.InstancedMesh(grassGeo,grassMat,5200);const dummy=new THREE.Object3D();for(let i=0;i<5200;i++){const x=(Math.random()-.5)*235,z=(Math.random()-.5)*235;dummy.position.set(x,Math.sin(x*.055)*Math.cos(z*.047)*.42,z);dummy.rotation.y=Math.random()*Math.PI;const s=.35+Math.random()*.85;dummy.scale.set(s,s,s);dummy.updateMatrix();grass.setMatrixAt(i,dummy.matrix)}grass.receiveShadow=true;scene.add(grass);
+ const grassGeo=new THREE.ConeGeometry(.12,.55,4);grassGeo.translate(0,.27,0);const grassMat=new THREE.MeshStandardMaterial({color:0x62764a,roughness:1});const grassCount=qualityTier==='high'?5200:qualityTier==='balanced'?3400:2100;const grass=new THREE.InstancedMesh(grassGeo,grassMat,grassCount);const dummy=new THREE.Object3D();for(let i=0;i<grassCount;i++){const x=(Math.random()-.5)*235,z=(Math.random()-.5)*235;dummy.position.set(x,Math.sin(x*.055)*Math.cos(z*.047)*.42,z);dummy.rotation.y=Math.random()*Math.PI;const s=.35+Math.random()*.85;dummy.scale.set(s,s,s);dummy.updateMatrix();grass.setMatrixAt(i,dummy.matrix)}grass.receiveShadow=true;scene.add(grass);
  // Scattered stones add scale and texture to the forest floor
- const rockGeo=new THREE.DodecahedronGeometry(1,1),rockMat=new THREE.MeshStandardMaterial({color:0x62645b,roughness:1});const rocks=new THREE.InstancedMesh(rockGeo,rockMat,260);for(let i=0;i<260;i++){const x=(Math.random()-.5)*220,z=(Math.random()-.5)*220,s=.25+Math.random()*.8;dummy.position.set(x,s*.32,z);dummy.rotation.set(Math.random(),Math.random(),Math.random());dummy.scale.set(s,s*.55,s*.8);dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix)}
+ const rockGeo=new THREE.DodecahedronGeometry(1,1),rockMat=new THREE.MeshStandardMaterial({color:0x62645b,roughness:1});const rockCount=qualityTier==='high'?260:qualityTier==='balanced'?190:130;const rocks=new THREE.InstancedMesh(rockGeo,rockMat,rockCount);for(let i=0;i<rockCount;i++){const x=(Math.random()-.5)*220,z=(Math.random()-.5)*220,s=.25+Math.random()*.8;dummy.position.set(x,s*.32,z);dummy.rotation.set(Math.random(),Math.random(),Math.random());dummy.scale.set(s,s*.55,s*.8);dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix)}
 rocks.castShadow=true;rocks.receiveShadow=true;scene.add(rocks);
 // Dense undergrowth: low-poly bushes, fern fronds and fallen timber in instanced batches.
 const bushGeo=new THREE.IcosahedronGeometry(1,1),bushMat=new THREE.MeshStandardMaterial({color:0x35583a,map:leafTexture,roughness:1});
-const bushes=new THREE.InstancedMesh(bushGeo,bushMat,780);
-for(let i=0;i<780;i++){const x=(Math.random()-.5)*225,z=(Math.random()-.5)*225;if(Math.hypot(x,z)<8)continue;const s=.35+Math.random()*1.05;dummy.position.set(x,.35+s*.32,z);dummy.rotation.set(Math.random()*.25,Math.random()*Math.PI,Math.random()*.25);dummy.scale.set(s*.95,s*.65,s);dummy.updateMatrix();bushes.setMatrixAt(i,dummy.matrix)}
+const bushCount=qualityTier==='high'?780:qualityTier==='balanced'?520:320;const bushes=new THREE.InstancedMesh(bushGeo,bushMat,bushCount);
+for(let i=0;i<bushCount;i++){const x=(Math.random()-.5)*225,z=(Math.random()-.5)*225;if(Math.hypot(x,z)<8)continue;const s=.35+Math.random()*1.05;dummy.position.set(x,.35+s*.32,z);dummy.rotation.set(Math.random()*.25,Math.random()*Math.PI,Math.random()*.25);dummy.scale.set(s*.95,s*.65,s);dummy.updateMatrix();bushes.setMatrixAt(i,dummy.matrix)}
 bushes.castShadow=true;bushes.receiveShadow=true;scene.add(bushes);
 // Ferns use a shared leaf blade geometry to keep draw calls low on mobile.
 const fernGeo=new THREE.SphereGeometry(1,7,5);fernGeo.scale(.075,.018,.42);
 const fernMat=new THREE.MeshStandardMaterial({color:0x63804a,roughness:1});
-const ferns=new THREE.InstancedMesh(fernGeo,fernMat,1650);
-for(let i=0;i<1650;i++){const x=(Math.random()-.5)*225,z=(Math.random()-.5)*225;if(Math.hypot(x,z)<7)continue;const a=Math.random()*Math.PI*2,r=.12+Math.random()*.28;dummy.position.set(x,.12+Math.random()*.12,z);dummy.rotation.set((Math.random()-.5)*.4,a+Math.PI/2,Math.cos(a)*.35);const s=.65+Math.random()*.85;dummy.scale.set(s,s,s);dummy.updateMatrix();ferns.setMatrixAt(i,dummy.matrix)}
+const fernCount=qualityTier==='high'?1650:qualityTier==='balanced'?1050:650;const ferns=new THREE.InstancedMesh(fernGeo,fernMat,fernCount);
+for(let i=0;i<fernCount;i++){const x=(Math.random()-.5)*225,z=(Math.random()-.5)*225;if(Math.hypot(x,z)<7)continue;const a=Math.random()*Math.PI*2,r=.12+Math.random()*.28;dummy.position.set(x,.12+Math.random()*.12,z);dummy.rotation.set((Math.random()-.5)*.4,a+Math.PI/2,Math.cos(a)*.35);const s=.65+Math.random()*.85;dummy.scale.set(s,s,s);dummy.updateMatrix();ferns.setMatrixAt(i,dummy.matrix)}
 ferns.receiveShadow=true;scene.add(ferns);
 // Fallen wet logs break up the forest floor silhouette.
 const logGeo=new THREE.CylinderGeometry(.13,.2,1,7);logGeo.rotateZ(Math.PI/2);
 const logMat=texturedMaterial(0xffffff,detailTextures.bark,1,.22);
-const logs=new THREE.InstancedMesh(logGeo,logMat,78);
-for(let i=0;i<78;i++){const x=(Math.random()-.5)*215,z=(Math.random()-.5)*215,l=2+Math.random()*5;dummy.position.set(x,.22,z);dummy.rotation.set((Math.random()-.5)*.12,Math.random()*Math.PI,(Math.random()-.5)*.12);dummy.scale.set(l,1+Math.random()*.45,1+Math.random()*.45);dummy.updateMatrix();logs.setMatrixAt(i,dummy.matrix)}
+const logCount=qualityTier==='high'?78:qualityTier==='balanced'?58:38;const logs=new THREE.InstancedMesh(logGeo,logMat,logCount);
+for(let i=0;i<logCount;i++){const x=(Math.random()-.5)*215,z=(Math.random()-.5)*215,l=2+Math.random()*5;dummy.position.set(x,.22,z);dummy.rotation.set((Math.random()-.5)*.12,Math.random()*Math.PI,(Math.random()-.5)*.12);dummy.scale.set(l,1+Math.random()*.45,1+Math.random()*.45);dummy.updateMatrix();logs.setMatrixAt(i,dummy.matrix)}
 logs.castShadow=true;logs.receiveShadow=true;scene.add(logs);
 // Leaf litter breaks up the uniform ground plane while using a single instanced draw call.
 const litterGeo=new THREE.SphereGeometry(1,6,4);litterGeo.scale(.13,.018,.065);
