@@ -247,7 +247,7 @@ function createSurvivorModel(rootGroup){
   return pivot;
  }
  const leftLeg=makeLeg(-1),rightLeg=makeLeg(1);
- rig.leftArm=leftArm;rig.rightArm=rightArm;rig.leftLeg=leftLeg;rig.rightLeg=rightLeg;rig.torso=torso;rig.head=head;rig.walkPhase=0;rig.attack=0;
+ rig.leftArm=leftArm;rig.rightArm=rightArm;rig.leftLeg=leftLeg;rig.rightLeg=rightLeg;rig.torso=torso;rig.head=head;rig.walkPhase=0;rig.idlePhase=Math.random()*Math.PI*2;rig.attack=0;rig.baseTorsoY=torso.position.y;rig.baseHeadY=head.position.y;
 }
 function resize(){if(!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
 function msg(t){$('message').textContent=t;$('message').classList.add('show');clearTimeout(msg.timer);msg.timer=setTimeout(()=>$('message').classList.remove('show'),1900)}
